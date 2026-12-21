@@ -15,6 +15,17 @@ struct FilesView: View {
     @State private var pendingPrint: BackendGCodeFile?
     @State private var showingChecklist = false
 
+    @State private var gcodeToDelete: BackendGCodeFile?
+    @State private var modelToDelete: BackendModelFile?
+
+    private var deletionName: String { gcodeToDelete?.filename ?? modelToDelete?.filename ?? "" }
+    private var isConfirmingDelete: Binding<Bool> {
+        Binding(
+            get: { gcodeToDelete != nil || modelToDelete != nil },
+            set: { if !$0 { gcodeToDelete = nil; modelToDelete = nil } }
+        )
+    }
+
     enum Section: String, CaseIterable, Identifiable {
         case gcode, models, recent
         var id: String { rawValue }
@@ -32,7 +43,38 @@ struct FilesView: View {
             .padding(.horizontal)
             .padding(.bottom, 8)
 
+            if let label = files.uploadProgressLabel {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(label).font(.caption).lineLimit(1).truncationMode(.middle)
+                }
+                .padding(.bottom, 8)
+            }
+            // Over every section: a failed model upload used to be reported
+            // only in the G-code list, which is not where the user was.
+            if let error = section == .recent ? history.lastError : files.lastError {
+                ErrorBanner(
+                    message: error.localizedDescription,
+                    onRetry: { Task { await reload() } },
+                    onDismiss: { files.lastError = nil; history.lastError = nil }
+                )
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            }
+
             content
+        }
+        .confirmationDialog(
+            L.t("files.delete.confirm", deletionName), isPresented: isConfirmingDelete, titleVisibility: .visible
+        ) {
+            Button(L.t("common.delete"), role: .destructive) {
+                let gcode = gcodeToDelete, model = modelToDelete
+                Task {
+                    if let gcode { await files.delete(gcode) }
+                    if let model { await files.deleteModel(model) }
+                }
+            }
+            Button(L.t("common.cancel"), role: .cancel) {}
         }
         .background(Theme.pageFill)
         .navigationTitle(L.t("tab.files"))
@@ -48,7 +90,9 @@ struct FilesView: View {
                 }
             }
         }
-        .task { await reload() }
+        // Per section: it used to load only the one the screen opened on, so
+        // Models and Recent stayed empty until pulled down by hand.
+        .task(id: section) { await reload() }
         .refreshable { await reload() }
         // Same picker as the other two screens, for the same reason: this view
         // is rebuilt on every status refresh, and .fileImporter loses its
@@ -120,16 +164,6 @@ struct FilesView: View {
 
     private var gcodeList: some View {
         List {
-            if let error = files.lastError {
-                ErrorBanner(
-                    message: error.localizedDescription,
-                    onRetry: { Task { await files.loadGCodes() } },
-                    onDismiss: { files.lastError = nil }
-                )
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-
             if files.isLoadingGCodes && files.gcodes.isEmpty {
                 // Rows the size of the rows that are coming, rather than a
                 // spinner in an empty space that says nothing about either.
@@ -152,11 +186,12 @@ struct FilesView: View {
                     GCodeRow(file: file, thumbnailURL: thumbnailURL(for: file))
                 }
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) {
-                        Task { await files.delete(file) }
+                    Button {
+                        gcodeToDelete = file
                     } label: {
                         Label(L.t("common.delete"), systemImage: "trash")
                     }
+                    .tint(Theme.danger)
                 }
                 .swipeActions(edge: .leading) {
                     Button {
@@ -221,11 +256,12 @@ struct FilesView: View {
                     Spacer()
                 }
                 .swipeActions {
-                    Button(role: .destructive) {
-                        Task { await files.deleteModel(model) }
+                    Button {
+                        modelToDelete = model
                     } label: {
                         Label(L.t("common.delete"), systemImage: "trash")
                     }
+                    .tint(Theme.danger)
                 }
             }
         }
@@ -265,20 +301,11 @@ struct GCodeRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Theme.accent.opacity(0.12))
-                if let thumbnailURL {
-                    AsyncImage(url: thumbnailURL) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit().padding(2)
-                        default:
-                            Image(systemName: "doc.text")
-                                .foregroundStyle(Theme.accent)
-                        }
-                    }
-                } else {
+                PrinterThumbnail(url: thumbnailURL) {
                     Image(systemName: "doc.text")
                         .foregroundStyle(Theme.accent)
                 }
+                .padding(2)
             }
             .frame(width: 46, height: 46)
 
@@ -303,7 +330,7 @@ struct GCodeRow: View {
                     Text(Format.fileSize(file.size))
                     if let type = file.filamentType { Text(type) }
                     if let height = file.layerHeight {
-                        Text(String(format: "%.2f mm", height))
+                        Text(Format.millimetres(height, decimals: 2))
                     }
                 }
                 .font(.caption2)

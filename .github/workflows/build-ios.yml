@@ -49,9 +49,9 @@ jobs:
   screenshots:
     name: Screenshots
     needs: verify
-    runs-on: macos-14
-    # A hung simulator should cost forty minutes, not the six-hour default.
-    timeout-minutes: 40
+    runs-on: macos-26
+    # A hung simulator should cost an hour, not the six-hour default.
+    timeout-minutes: 55
     # Publishing the pictures as a release asset needs write access.
     permissions:
       contents: write
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -switch /Applications/Xcode_15.4.app
+        run: sudo xcode-select -switch /Applications/Xcode_26.5.app
 
       - name: Regenerate the Xcode project
         run: python3 scripts/generate_xcodeproj.py
@@ -106,7 +106,7 @@ jobs:
   build:
     name: Unsigned IPA
     needs: verify
-    runs-on: macos-14
+    runs-on: macos-26
     # Needed to publish the IPA as a release asset.
     permissions:
       contents: write
@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -switch /Applications/Xcode_15.4.app
+        run: sudo xcode-select -switch /Applications/Xcode_26.5.app
 
       - name: Show toolchain
         run: |
@@ -128,16 +128,16 @@ jobs:
         run: python3 scripts/generate_xcodeproj.py
 
       - name: iOS unit tests
-        # pipefail matters: without it the pipe through xcpretty swallows
+        # pipefail matters: without it the pipe through xcbeautify swallows
         # xcodebuild's exit status and a failing build reports success.
         run: |
           set -o pipefail
           xcodebuild test \
             -project ios/NeptuneRemote.xcodeproj \
             -scheme NeptuneRemote \
-            -destination 'platform=iOS Simulator,name=iPhone 15' \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
             CODE_SIGNING_ALLOWED=NO \
-            | xcpretty
+            | xcbeautify
 
       - name: Build the unsigned IPA
         run: bash ./scripts/build_unsigned_ipa.sh

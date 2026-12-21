@@ -855,22 +855,78 @@ final class PrinterStore: ObservableObject {
         await send(gcode: "M84")
     }
 
+    /// The extruder's own `min_extrude_temp`, once printer.cfg has been read.
+    var minimumExtrusionTemperature: Double {
+        capabilities.primaryExtruder?.minExtrudeTemp ?? settings.minExtrusionTemp
+    }
+
+    /// Filament may be pushed by hand: connected, not mid-print, and not in the
+    /// middle of a calibration. A pause is fine - that is when a spool is changed.
+    var canUseExtruder: Bool {
+        linkState.acceptsCommands && snapshot.state != .printing && !calibrationInProgress
+    }
+
+    /// Pushes new filament down to the nozzle.
+    @discardableResult
+    func loadFilament() async -> Bool {
+        await swapFilament(macro: "LOAD_FILAMENT", moves: [(50, 5), (30, 3)])
+    }
+
+    /// A short push first, so the tip that comes out is not a blob that jams.
+    @discardableResult
+    func unloadFilament() async -> Bool {
+        await swapFilament(macro: "UNLOAD_FILAMENT", moves: [(10, 3), (-70, 12)])
+    }
+
+    private func swapFilament(macro name: String, moves: [(length: Double, speed: Double)]) async -> Bool {
+        guard mayExtrude() else { return false }
+        Haptics.impact(.medium)
+        if let macro = capabilities.macro(named: name) {
+            return await exclusively("motion") { await send(gcode: macro.name) }
+        }
+        // Klipper refuses a single extrude longer than this, so a long one is
+        // sent as several.
+        let longest = capabilities.primaryExtruder?.maxExtrudeOnlyDistance.flatMap { $0 > 0 ? $0 : nil } ?? 50
+        var lines: [String] = []
+        for move in moves {
+            var left = abs(move.length)
+            while left > 0.01 {
+                let piece = min(left, longest)
+                lines.append(String(format: "G1 E%.2f F%.0f", move.length < 0 ? -piece : piece, move.speed * 60))
+                left -= piece
+            }
+        }
+        return await sendWithState(
+            "neptune_filament", mode: "M83", move: lines.joined(separator: "\n"),
+            shown: lines.joined(separator: " ; ")
+        )
+    }
+
+    /// Hot enough, and not in the middle of a print. Says why when it is not.
+    private func mayExtrude() -> Bool {
+        guard mayMove() else { return false }
+        guard snapshot.state != .printing else {
+            refuse(.unsafeOperation([L.t("control.extrude_while_printing")]))
+            return false
+        }
+        let minimum = minimumExtrusionTemperature
+        guard settings.allowColdExtrusion || snapshot.canExtrude(minimumTemperature: minimum) else {
+            refuse(.unsafeOperation([L.t("control.cold_extrusion_blocked", minimum)]))
+            return false
+        }
+        return true
+    }
+
     /// Cold extrusion is refused unless the user explicitly overrides it.
     ///
     /// Both limits come from the extruder section of printer.cfg when it has
     /// been read: `min_extrude_temp` for the cold guard and
     /// `max_extrude_only_distance` for the length, since Klipper aborts a longer
     /// extrude-only move outright.
+    @discardableResult
     func extrude(length: Double, speedMMPerSecond: Double) async -> Bool {
-        guard mayMove() else { return false }
+        guard mayExtrude() else { return false }
         let extruder = capabilities.primaryExtruder
-        let minimum = extruder?.minExtrudeTemp ?? settings.minExtrusionTemp
-
-        if !settings.allowColdExtrusion, !snapshot.canExtrude(minimumTemperature: minimum) {
-            lastError = .unknown(L.t("control.cold_extrusion_blocked", minimum))
-            Haptics.warning()
-            return false
-        }
 
         var requested = length
         if let maximum = extruder?.maxExtrudeOnlyDistance, maximum > 0, abs(length) > maximum {
@@ -900,7 +956,22 @@ final class PrinterStore: ObservableObject {
             return false
         }
         Haptics.impact(.light)
-        return await send(gcode: command)
+        let ok = await send(gcode: command)
+        await refreshFans()
+        return ok
+    }
+
+    /// What each fan is really doing, 0...1. A fan missing from here has not
+    /// answered, and is shown as unknown rather than as stopped.
+    @Published private(set) var fanLevels: [String: Double] = [:]
+
+    func refreshFans() async {
+        let fans = capabilities.fans.map(\.object)
+        guard !fans.isEmpty, !settings.demoMode,
+              let status = try? await moonraker.queryStatus(objects: fans) else { return }
+        for fan in fans {
+            if let speed = status.section(fan)?.double("speed") { fanLevels[fan] = min(max(speed, 0), 1) }
+        }
     }
 
     // MARK: - Lights
@@ -1068,18 +1139,20 @@ final class PrinterStore: ObservableObject {
     /// Klipper rejects an over-limit target and shuts down, so clamping here
     /// turns a printer-halting mistake into a capped request. The ceiling comes
     /// from the extruder section of printer.cfg, not from a constant.
-    func setNozzleTarget(_ temperature: Double) async {
+    @discardableResult
+    func setNozzleTarget(_ temperature: Double) async -> Bool {
         let target = clampHeaterTarget(temperature, heater: capabilities.primaryExtruder)
-        await send(gcode: String(format: "M104 S%.0f", target))
+        return await send(gcode: String(format: "M104 S%.0f", target))
     }
 
-    func setBedTarget(_ temperature: Double) async {
+    @discardableResult
+    func setBedTarget(_ temperature: Double) async -> Bool {
         guard capabilities.hasHeatedBed || capabilities.isEmpty else {
             lastError = .unsafeOperation([L.t("temperature.no_heated_bed")])
-            return
+            return false
         }
         let target = clampHeaterTarget(temperature, heater: capabilities.bedHeater)
-        await send(gcode: String(format: "M140 S%.0f", target))
+        return await send(gcode: String(format: "M140 S%.0f", target))
     }
 
     /// Clamps to the heater's configured range. With no discovered heater the
@@ -1102,14 +1175,14 @@ final class PrinterStore: ObservableObject {
 
     func preheat(_ preset: TemperaturePreset, nozzle: Bool = true, bed: Bool = true) async {
         Haptics.impact(.medium)
-        if nozzle { await setNozzleTarget(preset.nozzle) }
-        if bed { await setBedTarget(preset.bed) }
+        if nozzle, !(await setNozzleTarget(preset.nozzle)) { return }
+        if bed, !(await setBedTarget(preset.bed)) { return }
         lastMessage = L.t("temperature.preheating", preset.name)
     }
 
     func cooldown() async {
         Haptics.impact(.medium)
-        await send(gcode: "TURN_OFF_HEATERS")
+        guard await send(gcode: "TURN_OFF_HEATERS") else { return }
         lastMessage = L.t("temperature.cooling")
     }
 
@@ -1130,13 +1203,33 @@ final class PrinterStore: ObservableObject {
 
     func setVelocityLimits(velocity: Double?, acceleration: Double?, squareCornerVelocity: Double?) async {
         var parts: [String] = ["SET_VELOCITY_LIMIT"]
-        if let velocity { parts.append(String(format: "VELOCITY=%.0f", velocity)) }
-        if let acceleration { parts.append(String(format: "ACCEL=%.0f", acceleration)) }
+        // SET_VELOCITY_LIMIT will happily raise these past printer.cfg, whose
+        // values are the ones this machine was built for. The app does not.
+        if let velocity {
+            parts.append(String(format: "VELOCITY=%.0f", min(velocity, capabilities.maxVelocity ?? velocity)))
+        }
+        if let acceleration {
+            parts.append(String(format: "ACCEL=%.0f", min(acceleration, capabilities.maxAccel ?? acceleration)))
+        }
         if let squareCornerVelocity {
             parts.append(String(format: "SQUARE_CORNER_VELOCITY=%.1f", squareCornerVelocity))
         }
         guard parts.count > 1 else { return }
         await send(gcode: parts.joined(separator: " "))
+    }
+
+    /// Back to what printer.cfg says. SET_VELOCITY_LIMIT without parameters
+    /// only reports the current limits; it resets nothing.
+    func resetVelocityLimits() async {
+        guard capabilities.maxVelocity != nil || capabilities.maxAccel != nil else {
+            refuse(.unsafeOperation([L.t("speed.reset_unknown")]))
+            return
+        }
+        await setVelocityLimits(
+            velocity: capabilities.maxVelocity,
+            acceleration: capabilities.maxAccel,
+            squareCornerVelocity: capabilities.squareCornerVelocity
+        )
     }
 
     private func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double {
@@ -1245,7 +1338,10 @@ final class PrinterStore: ObservableObject {
         await once("pause") {
             if settings.demoMode { demo.pause(); Haptics.impact(.medium); return }
             if let macro = capabilities.macro(named: "PAUSE") {
-                await runMacro(macro)
+                // Not through runMacro: stopping a print is never something a
+                // half-finished calibration may refuse.
+                Haptics.impact(.medium)
+                await send(gcode: macro.name)
                 return
             }
             await run { try await self.moonraker.pausePrint() }
@@ -1269,7 +1365,8 @@ final class PrinterStore: ObservableObject {
         await once("cancel") {
             if settings.demoMode { demo.cancel(); Haptics.warning(); return }
             if let macro = capabilities.macro(named: "CANCEL_PRINT") {
-                await runMacro(macro)
+                Haptics.impact(.medium)
+                await send(gcode: macro.name)
                 return
             }
             await run { try await self.moonraker.cancelPrint() }

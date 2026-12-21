@@ -93,7 +93,7 @@ struct CalibrationPrintsView: View {
                     if calibration.isGenerating {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "chevron.right")
+                        Image(systemName: "chevron.forward")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -161,9 +161,9 @@ struct CalibrationResultView: View {
             if test.id == "pressure_advance" { pressureAdvanceSection }
 
             Section {
-                CopyableRow(
-                    label: L.t("calibration.gcode"),
-                    value: "\(test.gcode.split(separator: "\n").count) سطر"
+                InfoRow(
+                    titleKey: "calibration.gcode",
+                    value: L.t("calibration.gcode.lines", test.gcode.split(separator: "\n").count)
                 )
                 ShareLink(item: test.gcode) {
                     Label(L.t("calibration.share"), systemImage: "square.and.arrow.up")

@@ -12,11 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OUT="${1:-dist/screenshots}"
-DEVICE="${SCREENSHOT_DEVICE:-iPhone 15 Pro}"
+DEVICE="${SCREENSHOT_DEVICE:-iPhone 17 Pro Max}"
 BUNDLE="com.neptune.remote"
 DERIVED="build/screenshots-derived"
 
-SCREENS=(home-printing printing home home-simple library files more queue alerts slice settings setup business orders order accounts production invoice calibration z-offset z-review screws mesh control temperature diagnostics doctor)
+SCREENS=(home-printing printing home home-simple library files more queue alerts slice settings setup business orders order accounts production invoice calibration z-offset z-review screws mesh control temperature diagnostics doctor filament)
 LANGS=(ar en)
 APPEARANCES=(dark light)
 
@@ -32,7 +32,7 @@ xcodebuild build \
   -destination "platform=iOS Simulator,name=${DEVICE}" \
   -derivedDataPath "$DERIVED" \
   CODE_SIGNING_ALLOWED=NO \
-  | xcpretty
+  | xcbeautify
 
 APP="$(find "$DERIVED/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
 if [[ -z "$APP" ]]; then

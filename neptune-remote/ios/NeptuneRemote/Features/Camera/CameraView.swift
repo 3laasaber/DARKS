@@ -68,7 +68,9 @@ struct CameraView: View {
         .sheet(isPresented: $showingShare) {
             if let snapshotURL { ShareSheet(items: [snapshotURL]) }
         }
-        .onDisappear { stream.stop() }
+        // Full screen shows this same stream, and covering a view counts as
+        // it disappearing.
+        .onDisappear { if !isFullscreen { stream.stop() } }
     }
 
     // MARK: - Stream
@@ -148,13 +150,19 @@ struct CameraView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader("camera.status", systemImage: "video.fill")
-            InfoRow(
-                titleKey: "camera.connection",
-                value: L.t(stream.isConnected ? "status.connected" : "status.disconnected"),
-                tint: stream.isConnected ? Theme.printing : Theme.paused
-            )
+            // Only the MJPEG reader knows whether it is connected. For the other
+            // kinds this said "disconnected" under a working picture.
+            if settings.cameraKind == .mjpeg {
+                InfoRow(
+                    titleKey: "camera.connection",
+                    value: L.t(stream.isConnected ? "status.connected" : "status.disconnected"),
+                    tint: stream.isConnected ? Theme.printing : Theme.paused
+                )
+            }
             InfoRow(titleKey: "camera.kind", value: L.t(settings.cameraKind.localizationKey))
-            InfoRow(titleKey: "camera.frames", value: "\(stream.framesReceived)")
+            if settings.cameraKind == .mjpeg {
+                InfoRow(titleKey: "camera.frames", value: "\(stream.framesReceived)")
+            }
             // Skipped frames are normal and worth showing: they are the app
             // deliberately not decoding a picture it was about to paint over.
             // A number that climbs while the image is smooth means the camera
@@ -307,6 +315,7 @@ struct CameraFullscreenView: View {
     let kind: CameraKind
     let url: URL?
 
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -317,11 +326,17 @@ struct CameraFullscreenView: View {
                 // The screen you actually watch a first layer on, so this is
                 // where zoom earns its keep.
                 ZoomableView {
+                    // Turned and mirrored like everywhere else: this one used to
+                    // show an upside-down camera upside down.
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                        .rotationEffect(.degrees(Double(settings.cameraRotation)))
+                        .scaleEffect(x: settings.cameraMirrored ? -1 : 1, y: 1)
                 }
                 .ignoresSafeArea()
+            } else if let url, kind == .snapshot {
+                SnapshotCameraView(url: url)
             } else if let url, kind != .mjpeg {
                 CameraWebView(url: url).ignoresSafeArea()
             } else {
@@ -339,6 +354,7 @@ struct CameraFullscreenView: View {
                             .foregroundStyle(.white.opacity(0.85))
                             .padding()
                     }
+                    .accessibilityLabel(L.t("common.close"))
                 }
                 Spacer()
             }
@@ -353,11 +369,18 @@ struct SnapshotCameraView: View {
     let url: URL
     @State private var image: UIImage?
     @State private var timerTask: Task<Void, Never>?
+    @State private var failures = 0
 
     var body: some View {
         ZStack {
-            if let image {
+            if let image, failures < 5 {
                 Image(uiImage: image).resizable().scaledToFit()
+            } else if failures >= 3 {
+                // An old frame standing still looks exactly like a live one.
+                Label(L.t("camera.snapshot.failing"), systemImage: "video.slash.fill")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding()
             } else {
                 ProgressView().tint(.white)
             }
@@ -375,7 +398,9 @@ struct SnapshotCameraView: View {
                 request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
                 if let (data, _) = try? await URLSession.shared.data(for: request),
                    let decoded = UIImage(data: data) {
-                    await MainActor.run { image = decoded }
+                    await MainActor.run { image = decoded; failures = 0 }
+                } else {
+                    await MainActor.run { failures += 1 }
                 }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }

@@ -183,3 +183,14 @@ final class SettingsPersistenceTests: XCTestCase {
         XCTAssertEqual(second.layoutDirection, .leftToRight)
     }
 }
+
+final class PrinterThumbnailTests: XCTestCase {
+    /// AsyncImage sent no header, so a Moonraker with a key answered 401.
+    func testThumbnailsCarryTheMoonrakerKey() {
+        let url = URL(string: "http://192.168.1.20:7125/server/files/gcodes/.thumbs/a.png")!
+        XCTAssertEqual(
+            PrinterThumbnailLoader.request(url, apiKey: "secret").value(forHTTPHeaderField: "X-Api-Key"), "secret"
+        )
+        XCTAssertNil(PrinterThumbnailLoader.request(url, apiKey: "").value(forHTTPHeaderField: "X-Api-Key"))
+    }
+}

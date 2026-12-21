@@ -80,14 +80,10 @@ struct PrinterEye: View {
     @ViewBuilder
     private var fallback: some View {
         if let fallbackURL {
-            AsyncImage(url: fallbackURL) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFit().padding(8)
-                default:
-                    placeholder(key: "camera.not_configured", symbol: "video.slash")
-                }
+            PrinterThumbnail(url: fallbackURL) {
+                placeholder(key: "camera.not_configured", symbol: "video.slash")
             }
+            .padding(8)
         } else {
             placeholder(key: "camera.not_configured", symbol: "video.slash")
         }

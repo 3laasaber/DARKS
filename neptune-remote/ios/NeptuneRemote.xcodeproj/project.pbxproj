@@ -114,10 +114,12 @@
 		8A6AF5AC00E9F896BD1A4F35 /* PrintChecklistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrintChecklistView.swift"; sourceTree = "<group>"; };
 		8AB30EAC03342155C2B8362B /* PrintRise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrintRise.swift"; sourceTree = "<group>"; };
 		9FB281C16A9C172E9CE5AACD /* PrinterFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrinterFeedback.swift"; sourceTree = "<group>"; };
+		FE59B6A170A9F34AEA32DF51 /* PrinterThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrinterThumbnail.swift"; sourceTree = "<group>"; };
 		15451918A1627CEC3D71BF0D /* Skeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Skeleton.swift"; sourceTree = "<group>"; };
 		B802387A806902841A679A3B /* StartupCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartupCard.swift"; sourceTree = "<group>"; };
 		A75F726275E9D379775415A6 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		F043F5846C70B972509C1D0B /* ControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ControlView.swift"; sourceTree = "<group>"; };
+		1BA57E826C5877396B2212CA /* FilamentChangeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FilamentChangeView.swift"; sourceTree = "<group>"; };
 		26EFEB7B000562E879446D60 /* JogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JogView.swift"; sourceTree = "<group>"; };
 		5B9106E6CF90BB69B03C5FAF /* LightsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LightsCard.swift"; sourceTree = "<group>"; };
 		31E1916008A5AB3CD8292B22 /* SpeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeedView.swift"; sourceTree = "<group>"; };
@@ -444,6 +446,7 @@
 				8A6AF5AC00E9F896BD1A4F35 /* PrintChecklistView.swift */,
 				8AB30EAC03342155C2B8362B /* PrintRise.swift */,
 				9FB281C16A9C172E9CE5AACD /* PrinterFeedback.swift */,
+				FE59B6A170A9F34AEA32DF51 /* PrinterThumbnail.swift */,
 				15451918A1627CEC3D71BF0D /* Skeleton.swift */,
 				B802387A806902841A679A3B /* StartupCard.swift */,
 				A75F726275E9D379775415A6 /* Theme.swift */,
@@ -455,6 +458,7 @@
 			isa = PBXGroup;
 			children = (
 				F043F5846C70B972509C1D0B /* ControlView.swift */,
+				1BA57E826C5877396B2212CA /* FilamentChangeView.swift */,
 				26EFEB7B000562E879446D60 /* JogView.swift */,
 				5B9106E6CF90BB69B03C5FAF /* LightsCard.swift */,
 				31E1916008A5AB3CD8292B22 /* SpeedView.swift */,
@@ -837,10 +841,12 @@
 		E0BEBD9BD843AD980A176AD1 /* PrintChecklistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A6AF5AC00E9F896BD1A4F35 /* PrintChecklistView.swift */; };
 		E536417130ED67FFAB408656 /* PrintRise.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AB30EAC03342155C2B8362B /* PrintRise.swift */; };
 		7D569945D205CF56F003C521 /* PrinterFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FB281C16A9C172E9CE5AACD /* PrinterFeedback.swift */; };
+		2F88ADF06B25C328BC43C466 /* PrinterThumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE59B6A170A9F34AEA32DF51 /* PrinterThumbnail.swift */; };
 		3D77F800F1E87C48EE62457D /* Skeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15451918A1627CEC3D71BF0D /* Skeleton.swift */; };
 		5846B2C855DF1259827A904C /* StartupCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B802387A806902841A679A3B /* StartupCard.swift */; };
 		35FCB473A4886F280BCAC397 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75F726275E9D379775415A6 /* Theme.swift */; };
 		2DF7C0DD8BBF48D7AFB1E93F /* ControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F043F5846C70B972509C1D0B /* ControlView.swift */; };
+		B297DFBD55D5961C7D0C04BE /* FilamentChangeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA57E826C5877396B2212CA /* FilamentChangeView.swift */; };
 		64E80F250A3F563C6F57F8EB /* JogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26EFEB7B000562E879446D60 /* JogView.swift */; };
 		6843D0D32B5C5FB0D8C6ED93 /* LightsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B9106E6CF90BB69B03C5FAF /* LightsCard.swift */; };
 		AB39CC34093D1148D92F0664 /* SpeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E1916008A5AB3CD8292B22 /* SpeedView.swift */; };
@@ -1051,10 +1057,12 @@
 				E0BEBD9BD843AD980A176AD1 /* PrintChecklistView.swift in Sources */,
 				E536417130ED67FFAB408656 /* PrintRise.swift in Sources */,
 				7D569945D205CF56F003C521 /* PrinterFeedback.swift in Sources */,
+				2F88ADF06B25C328BC43C466 /* PrinterThumbnail.swift in Sources */,
 				3D77F800F1E87C48EE62457D /* Skeleton.swift in Sources */,
 				5846B2C855DF1259827A904C /* StartupCard.swift in Sources */,
 				35FCB473A4886F280BCAC397 /* Theme.swift in Sources */,
 				2DF7C0DD8BBF48D7AFB1E93F /* ControlView.swift in Sources */,
+				B297DFBD55D5961C7D0C04BE /* FilamentChangeView.swift in Sources */,
 				64E80F250A3F563C6F57F8EB /* JogView.swift in Sources */,
 				6843D0D32B5C5FB0D8C6ED93 /* LightsCard.swift in Sources */,
 				AB39CC34093D1148D92F0664 /* SpeedView.swift in Sources */,

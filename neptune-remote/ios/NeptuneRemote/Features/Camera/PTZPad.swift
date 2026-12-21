@@ -78,6 +78,7 @@ struct PTZPad: View {
                 button("down_right", "arrow.down.right")
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var zoomColumn: some View {

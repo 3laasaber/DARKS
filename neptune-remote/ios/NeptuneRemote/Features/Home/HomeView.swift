@@ -501,14 +501,14 @@ struct QuickActionsCard: View {
                     titleKey: "action.preheat",
                     systemImage: "flame",
                     tint: Theme.nozzle,
-                    isEnabled: snapshot.isReady,
+                    isEnabled: snapshot.isReady && !snapshot.isActive,
                     action: onPreheat
                 )
                 BigActionButton(
                     titleKey: "action.cooldown",
                     systemImage: "snowflake",
                     tint: Theme.bed,
-                    isEnabled: snapshot.isReady,
+                    isEnabled: snapshot.isReady && !snapshot.isActive,
                     action: onCooldown
                 )
 

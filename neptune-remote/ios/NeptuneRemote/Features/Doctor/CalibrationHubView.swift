@@ -514,7 +514,7 @@ struct ConfigDiffView: View {
                         Text(option.before ?? "—")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(Theme.danger)
-                        Image(systemName: "arrow.right").font(.system(size: 9))
+                        Image(systemName: "arrow.forward").font(.system(size: 9))
                         Text(option.after ?? "—")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(Theme.printing)

@@ -33,6 +33,13 @@ struct SpeedView: View {
             .padding(.bottom, 32)
         }
         .onAppear(perform: syncFromPrinter)
+        .task { await printer.refreshFans() }
+        .onChange(of: snapshot.fanSpeed) { _, value in
+            if abs(value * 100 - fanPercent) > 1 { fanPercent = value * 100 }
+        }
+        .onChange(of: printer.fanLevels) { _, levels in
+            for (fan, level) in levels { extraFanPercent[fan] = level * 100 }
+        }
         .onChange(of: snapshot.speedFactor) { _, value in
             if abs(value * 100 - speedFactor) > 1 { speedFactor = value * 100 }
         }
@@ -206,9 +213,13 @@ struct SpeedView: View {
                     Task { await printer.setFan(fan, percent: value) }
                 }
             } else {
-                Text(localized: "fan.read_only")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text(localized: "fan.read_only")
+                    Spacer()
+                    Text(Format.percent(printer.fanLevels[fan.object])).monospacedDigit()
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
     }
@@ -238,7 +249,7 @@ struct SpeedView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -251,9 +262,9 @@ struct SpeedView: View {
             warning("speed.warning.advanced")
 
             LabelledSlider(titleKey: "speed.max_velocity", value: $maxVelocity,
-                           range: 50...600, step: 10, unit: " mm/s")
+                           range: 50...max(printer.capabilities.maxVelocity ?? 600, 60), step: 10, unit: " mm/s")
             LabelledSlider(titleKey: "speed.max_acceleration", value: $maxAcceleration,
-                           range: 500...20_000, step: 100, unit: " mm/s²")
+                           range: 500...max(printer.capabilities.maxAccel ?? 20_000, 600), step: 100, unit: " mm/s²")
             LabelledSlider(titleKey: "speed.square_corner_velocity", value: $squareCornerVelocity,
                            range: 1...20, step: 0.5, unit: " mm/s")
 
@@ -272,8 +283,13 @@ struct SpeedView: View {
             .buttonStyle(.borderedProminent)
 
             Button(L.t("speed.reset_limits")) {
-                Task { await printer.send(gcode: "SET_VELOCITY_LIMIT") }
-                syncFromPrinter()
+                Task {
+                    await printer.resetVelocityLimits()
+                    let capabilities = printer.capabilities
+                    maxVelocity = capabilities.maxVelocity ?? maxVelocity
+                    maxAcceleration = capabilities.maxAccel ?? maxAcceleration
+                    squareCornerVelocity = capabilities.squareCornerVelocity ?? squareCornerVelocity
+                }
             }
             .buttonStyle(.bordered)
             .frame(maxWidth: .infinity)

@@ -56,6 +56,10 @@ struct TemperatureView: View {
             nozzleTarget = snapshot.nozzleTarget
             bedTarget = snapshot.bedTarget
         }
+        // Followed, so a target set from the printer's own screen or by a
+        // macro is what the slider shows.
+        .onChange(of: snapshot.nozzleTarget) { _, value in nozzleTarget = value }
+        .onChange(of: snapshot.bedTarget) { _, value in bedTarget = value }
         .sheet(isPresented: $showingPresetEditor) {
             PresetEditorView(preset: editingPreset)
                 .presentationDetents([.medium])
@@ -200,7 +204,10 @@ struct TemperatureView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                // A heater going cold mid-print stops the print with an error.
+                .disabled(snapshot.isActive)
             }
+            .disabled(!printer.linkState.acceptsCommands)
         }
         .card()
     }
@@ -237,6 +244,7 @@ struct TemperatureView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .disabled(!canPreset)
 
                     Button {
                         editingPreset = preset
@@ -257,23 +265,27 @@ struct TemperatureView: View {
         .card()
     }
 
+    /// Presets and cooldown change both heaters at once, which in the middle
+    /// of a print ruins it. The sliders above stay available for fine-tuning.
+    private var canPreset: Bool { printer.linkState.acceptsCommands && !snapshot.isActive }
+
     private var actionsCard: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
                 BigActionButton(titleKey: "temperature.preheat_nozzle", systemImage: "flame",
-                                tint: Theme.nozzle, isEnabled: snapshot.isReady) {
+                                tint: Theme.nozzle, isEnabled: canPreset) {
                     let preset = settings.temperaturePresets.first ?? TemperaturePreset(name: "PLA", nozzle: 205, bed: 60)
                     nozzleTarget = preset.nozzle
                     Task { await printer.preheat(preset, nozzle: true, bed: false) }
                 }
                 BigActionButton(titleKey: "temperature.preheat_bed", systemImage: "square.stack.3d.down.right",
-                                tint: Theme.bed, isEnabled: snapshot.isReady) {
+                                tint: Theme.bed, isEnabled: canPreset) {
                     let preset = settings.temperaturePresets.first ?? TemperaturePreset(name: "PLA", nozzle: 205, bed: 60)
                     bedTarget = preset.bed
                     Task { await printer.preheat(preset, nozzle: false, bed: true) }
                 }
                 BigActionButton(titleKey: "action.cooldown", systemImage: "snowflake",
-                                tint: Theme.bed, isEnabled: snapshot.isReady) {
+                                tint: Theme.bed, isEnabled: canPreset) {
                     nozzleTarget = 0
                     bedTarget = 0
                     Task { await printer.cooldown() }

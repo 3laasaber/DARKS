@@ -57,7 +57,7 @@ enum Showcase {
     enum Route: Hashable {
         case queue, alerts, slice, printing
         case business, orders, order, accounts, production, invoice
-        case calibration, zOffset, zReview, screws, mesh, control, temperature, diagnostics, doctor
+        case calibration, zOffset, zReview, screws, mesh, control, temperature, diagnostics, doctor, filament
     }
 
     static func destination(for screen: String) -> Destination {
@@ -86,6 +86,7 @@ enum Showcase {
         case "temperature": return .pushed(.temperature)
         case "diagnostics": return .pushed(.diagnostics)
         case "doctor": return .pushed(.doctor)
+        case "filament": return .pushed(.filament)
         case "settings": return .settings
         default: return .tab(.home)
         }
@@ -178,6 +179,7 @@ extension View {
             case .temperature: TemperatureView()
             case .diagnostics: NetworkDiagnosticsView()
             case .doctor: FixMyPrinterView()
+            case .filament: FilamentChangeView()
             }
         }
     }

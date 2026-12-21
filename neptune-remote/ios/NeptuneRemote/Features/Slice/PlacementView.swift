@@ -321,7 +321,7 @@ struct PlacementView: View {
                 report: suggestion.current,
                 tint: .secondary
             )
-            Image(systemName: "arrow.left")
+            Image(systemName: "arrow.forward")
                 .font(.caption)
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 8)

@@ -129,16 +129,7 @@ struct GCodeDetailView: View {
     private var thumbnailCard: some View {
         ZStack {
             if let thumbnailURL {
-                AsyncImage(url: thumbnailURL) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFit()
-                    case .failure:
-                        placeholder
-                    default:
-                        ProgressView()
-                    }
-                }
+                PrinterThumbnail(url: thumbnailURL) { placeholder }
                 .frame(maxWidth: .infinity)
                 .frame(height: 200)
             } else {

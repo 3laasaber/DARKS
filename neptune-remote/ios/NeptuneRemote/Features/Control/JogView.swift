@@ -4,7 +4,6 @@ struct JogView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var printer: PrinterStore
 
-    @State private var showingColdExtrusionAlert = false
     @State private var showingAssumePositionConfirm = false
 
     private let steps: [Double] = [0.1, 1, 5, 10, 50]
@@ -28,14 +27,6 @@ struct JogView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, 32)
-        }
-        .alert(L.t("control.cold_extrusion_title"), isPresented: $showingColdExtrusionAlert) {
-            Button(L.t("common.ok"), role: .cancel) {}
-            Button(L.t("control.cold_extrusion_override")) {
-                settings.allowColdExtrusion = true
-            }
-        } message: {
-            Text(L.t("control.cold_extrusion_blocked", settings.minExtrusionTemp))
         }
     }
 
@@ -76,6 +67,9 @@ struct JogView: View {
                 xyPad
                 zPad
             }
+            // The arrows are the machine's directions, not the text's. Mirrored
+            // for Arabic, the left arrow stood on the right of the pad.
+            .environment(\.layoutDirection, .leftToRight)
 
             Button {
                 Task { await printer.disableSteppers() }
@@ -167,7 +161,9 @@ struct JogView: View {
         .accessibilityLabel(label)
     }
 
-    private var canMove: Bool { snapshot.isReady && !snapshot.isActive }
+    private var canMove: Bool {
+        printer.linkState.acceptsCommands && !snapshot.isActive && !printer.calibrationInProgress
+    }
 
     private var homingCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -217,7 +213,7 @@ struct JogView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Label(
-                L.t("control.unhomed.axes", unhomedAxes.map { $0.uppercased() }.joined(separator: "، ")),
+                L.t("control.unhomed.axes", unhomedAxes.map { $0.uppercased() }.joined(separator: " · ")),
                 systemImage: "location.slash"
             )
             .font(.caption.weight(.medium))
@@ -288,6 +284,19 @@ struct JogView: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("control.extruder", systemImage: "arrow.down.to.line")
 
+            NavigationLink(destination: FilamentChangeView()) {
+                HStack {
+                    Label(L.t("filament.change.title"), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.caption)
+                }
+                .padding(12)
+                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+
             HStack {
                 Text(localized: "temperature.nozzle")
                     .font(.subheadline)
@@ -323,28 +332,22 @@ struct JogView: View {
                     titleKey: "control.extrude",
                     systemImage: "arrow.down",
                     tint: Theme.nozzle,
-                    isEnabled: snapshot.isReady
+                    isEnabled: printer.canUseExtruder && !printer.isBusy
                 ) {
-                    Task {
-                        let ok = await printer.extrude(length: settings.extrudeLength, speedMMPerSecond: settings.extrudeSpeed)
-                        if !ok { showingColdExtrusionAlert = true }
-                    }
+                    Task { await printer.extrude(length: settings.extrudeLength, speedMMPerSecond: settings.extrudeSpeed) }
                 }
                 BigActionButton(
                     titleKey: "control.retract",
                     systemImage: "arrow.up",
                     tint: Theme.bed,
-                    isEnabled: snapshot.isReady
+                    isEnabled: printer.canUseExtruder && !printer.isBusy
                 ) {
-                    Task {
-                        let ok = await printer.extrude(length: -settings.extrudeLength, speedMMPerSecond: settings.extrudeSpeed)
-                        if !ok { showingColdExtrusionAlert = true }
-                    }
+                    Task { await printer.extrude(length: -settings.extrudeLength, speedMMPerSecond: settings.extrudeSpeed) }
                 }
             }
 
             if !canExtrude && !settings.allowColdExtrusion {
-                Label(L.t("control.cold_extrusion_hint", settings.minExtrusionTemp),
+                Label(L.t("control.cold_extrusion_hint", printer.minimumExtrusionTemperature),
                       systemImage: "thermometer.snowflake")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -360,6 +363,6 @@ struct JogView: View {
     }
 
     private var canExtrude: Bool {
-        snapshot.canExtrude(minimumTemperature: settings.minExtrusionTemp) || settings.allowColdExtrusion
+        snapshot.canExtrude(minimumTemperature: printer.minimumExtrusionTemperature) || settings.allowColdExtrusion
     }
 }
