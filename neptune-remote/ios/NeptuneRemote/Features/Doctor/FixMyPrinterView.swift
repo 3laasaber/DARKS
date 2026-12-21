@@ -352,20 +352,20 @@ struct PrinterHealthView: View {
                     .foregroundStyle(card.color)
             }
 
-            Text(card.status)
+            Text(ServerText.localized(card.status))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if !card.detail.isEmpty {
-                Text(card.detail)
+                Text(ServerText.localized(card.detail))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
             if !card.recommendation.isEmpty {
-                Text(card.recommendation)
+                Text(ServerText.localized(card.recommendation))
                     .font(.caption2)
                     .foregroundStyle(card.color)
                     .lineLimit(3)

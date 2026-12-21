@@ -510,9 +510,9 @@ struct SliceView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(localized: "slicer.support_style").font(.subheadline)
                     Picker("", selection: $slicing.supportStyle) {
-                        Text("Grid").tag("grid")
-                        Text("Snug").tag("snug")
-                        Text("Organic").tag("organic")
+                        Text(localized: "slice.pattern.grid").tag("grid")
+                        Text(localized: "slice.support.snug").tag("snug")
+                        Text(localized: "slice.support.organic").tag("organic")
                     }
                     .pickerStyle(.segmented)
                 }

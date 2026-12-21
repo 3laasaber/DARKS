@@ -188,6 +188,32 @@ extension View {
         modifier(CardBackground(tint: tint, padding: padding))
     }
 
+    /// Liquid Glass where the system has it (iOS 26), and a tinted, rimmed
+    /// surface of the same shape where it does not.
+    ///
+    /// For things that are pressed or that float over a screen. Cards stay
+    /// solid: glass behind a page of numbers makes the numbers harder to read.
+    @ViewBuilder
+    func glassSurface<S: InsettableShape>(_ tint: Color, isInteractive: Bool = true, in shape: S) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            glassEffect(.regular.tint(tint).interactive(isInteractive), in: shape)
+        } else {
+            rimmedSurface(tint, in: shape)
+        }
+        #else
+        rimmedSurface(tint, in: shape)
+        #endif
+    }
+
+    private func rimmedSurface<S: InsettableShape>(_ tint: Color, in shape: S) -> some View {
+        background {
+            shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(tint.gradient) }
+                .overlay { shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1) }
+        }
+    }
+
     /// Small helper so `if` chains stay readable in view builders.
     @ViewBuilder
     func applyIf<Content: View>(_ condition: Bool, transform: (Self) -> Content) -> some View {

@@ -29,25 +29,7 @@ struct NeptuneRemoteApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(environment)
-                .environmentObject(environment.settings)
-                .environmentObject(environment.printer)
-                .environmentObject(environment.files)
-                .environmentObject(environment.slicing)
-                .environmentObject(environment.history)
-                .environmentObject(environment.system)
-                .environmentObject(environment.library)
-                .environmentObject(environment.media)
-                .environmentObject(environment.inventory)
-                .environmentObject(environment.business)
-                .environmentObject(environment.support)
-                .environmentObject(environment.doctor)
-                .environmentObject(environment.alerts)
-                .environmentObject(environment.calibration)
-                .environmentObject(environment.leveling)
-                .environmentObject(environment.placement)
-                .environmentObject(environment.notifications)
-                .environmentObject(environment.errors)
+                .stores(of: environment)
                 .preferredColorScheme(environment.settings.colorScheme)
                 .environment(\.locale, environment.settings.locale)
                 .environment(\.layoutDirection, environment.settings.layoutDirection)
@@ -70,5 +52,31 @@ struct NeptuneRemoteApp: App {
         .backgroundTask(.appRefresh(BackgroundWatch.refreshIdentifier)) {
             await BackgroundWatch.run()
         }
+    }
+}
+
+extension View {
+    /// Everything a screen may ask its environment for.
+    func stores(of environment: AppEnvironment) -> some View {
+        self
+            .environmentObject(environment)
+            .environmentObject(environment.settings)
+            .environmentObject(environment.printer)
+            .environmentObject(environment.files)
+            .environmentObject(environment.slicing)
+            .environmentObject(environment.history)
+            .environmentObject(environment.system)
+            .environmentObject(environment.library)
+            .environmentObject(environment.media)
+            .environmentObject(environment.inventory)
+            .environmentObject(environment.business)
+            .environmentObject(environment.support)
+            .environmentObject(environment.doctor)
+            .environmentObject(environment.alerts)
+            .environmentObject(environment.calibration)
+            .environmentObject(environment.leveling)
+            .environmentObject(environment.placement)
+            .environmentObject(environment.notifications)
+            .environmentObject(environment.errors)
     }
 }

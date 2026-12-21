@@ -2332,6 +2332,15 @@
 "files.delete.confirm" = "Delete “%@”?";
 "calibration.gcode.lines" = "%d lines";
 "camera.snapshot.failing" = "The camera is not sending pictures";
+"slice.pattern.grid" = "Grid";
+"slice.pattern.gyroid" = "Gyroid";
+"slice.pattern.honeycomb" = "Honeycomb";
+"slice.pattern.cubic" = "Cubic";
+"slice.pattern.triangles" = "Triangles";
+"slice.pattern.lightning" = "Lightning";
+"slice.support.snug" = "Snug";
+"slice.support.organic" = "Organic";
+"capabilities.macro_while_printing" = "A print is loaded. A macro that moves the head or turns off a heater will ruin it.";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";

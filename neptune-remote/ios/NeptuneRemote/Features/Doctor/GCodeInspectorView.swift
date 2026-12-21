@@ -312,11 +312,11 @@ struct PreflightView: View {
                         .font(.caption)
                         .foregroundStyle(check.color)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(check.label)
+                        Text(ServerText.localized(check.label))
                             .font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
                         if !check.remedy.isEmpty {
-                            Text(check.remedy)
+                            Text(ServerText.localized(check.remedy))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

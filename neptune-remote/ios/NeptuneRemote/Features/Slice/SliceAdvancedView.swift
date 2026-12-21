@@ -15,12 +15,12 @@ struct SliceAdvancedView: View {
             Section {
                 Picker(L.t("slicer.infill_pattern"), selection: $slicing.infillPattern) {
                     Text(localized: "slicer.profile_default").tag("")
-                    Text("Grid").tag("grid")
-                    Text("Gyroid").tag("gyroid")
-                    Text("Honeycomb").tag("honeycomb")
-                    Text("Cubic").tag("cubic")
-                    Text("Triangles").tag("triangles")
-                    Text("Lightning").tag("lightning")
+                    Text(localized: "slice.pattern.grid").tag("grid")
+                    Text(localized: "slice.pattern.gyroid").tag("gyroid")
+                    Text(localized: "slice.pattern.honeycomb").tag("honeycomb")
+                    Text(localized: "slice.pattern.cubic").tag("cubic")
+                    Text(localized: "slice.pattern.triangles").tag("triangles")
+                    Text(localized: "slice.pattern.lightning").tag("lightning")
                 }
                 stepper("slicer.top_layers", value: $slicing.topSolidLayers, range: 0...12)
                 stepper("slicer.bottom_layers", value: $slicing.bottomSolidLayers, range: 0...12)

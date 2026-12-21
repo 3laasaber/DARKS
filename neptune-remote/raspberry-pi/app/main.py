@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from .config import AppConfig, get_config, load_config, set_config
 from .moonraker import MoonrakerError
-from .i18n import EnglishAnswers
+from .i18n import TranslatedAnswers
 from .network_guard import NetworkGuard, effective_origins
 from .routers import (
     alerts,
@@ -95,7 +95,7 @@ def create_app(config: Optional[AppConfig] = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    app.add_middleware(EnglishAnswers)
+    app.add_middleware(TranslatedAnswers)
 
     # Added last, so it runs first: nothing below sees a refused request.
     app.add_middleware(NetworkGuard, config=config)

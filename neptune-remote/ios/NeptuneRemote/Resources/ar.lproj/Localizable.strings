@@ -2331,6 +2331,15 @@
 "files.delete.confirm" = "تمسح «%@»؟";
 "calibration.gcode.lines" = "%d سطر";
 "camera.snapshot.failing" = "الكاميرا مش بتبعت صور دلوقتي";
+"slice.pattern.grid" = "شبكة";
+"slice.pattern.gyroid" = "جيرويد";
+"slice.pattern.honeycomb" = "خلية نحل";
+"slice.pattern.cubic" = "مكعبات";
+"slice.pattern.triangles" = "مثلثات";
+"slice.pattern.lightning" = "برق (أخف حاجة)";
+"slice.support.snug" = "ملتصقة";
+"slice.support.organic" = "شجرية";
+"capabilities.macro_while_printing" = "فيه طباعة شغالة. ماكرو بيحرّك الراس أو يقفل السخان هيبوّظها.";
 "srv.not_checked" = "ماتفحصش";
 "srv.unreachable" = "مش بيرد";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "اتأكد إن الراسبيري باي شغال ومونريكر شغال.";

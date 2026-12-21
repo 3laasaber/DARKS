@@ -251,22 +251,12 @@ struct BigActionButton: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background {
-                let color = isDestructive ? Theme.danger : tint
-                RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [color.opacity(isEnabled ? 0.20 : 0.06), color.opacity(isEnabled ? 0.10 : 0.04)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
-                            .strokeBorder(color.opacity(isEnabled ? 0.28 : 0.08), lineWidth: 1)
-                    }
-            }
             .foregroundStyle(isEnabled ? (isDestructive ? Theme.danger : tint) : Color.secondary)
+            .glassSurface(
+                (isDestructive ? Theme.danger : tint).opacity(isEnabled ? 0.18 : 0.05),
+                isInteractive: isEnabled,
+                in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
+            )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled || isLoading)

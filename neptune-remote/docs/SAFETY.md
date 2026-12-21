@@ -21,17 +21,17 @@ assumes.
 
 | Command | What is checked |
 | --- | --- |
-| `G28 Z` | **BLOCKED** when the probe is already triggered. WARNS when the probe state has not been read — unknown is never treated as fine |
+| `G28`, `G28 Z` | **BLOCKED** when the probe is already triggered, and when its state could not be read — unknown is never treated as fine, and nothing overrides it |
 | `G0/G1` | Axis must be homed; coordinates clamped to `position_min`/`position_max`; feedrate capped for diagnostic moves; refused while printing |
 | `PROBE`, `PROBE_CALIBRATE` | Probe must exist, must not be triggered, printer must be homed |
-| `TESTZ` | Only inside a calibration session; single step capped at 1 mm; cumulative downward travel capped at 12 mm per session |
+| `TESTZ` | Only inside a calibration session, and only once the last move is confirmed finished. The app offers 0.01, 0.025, 0.05 and 0.1 mm, and larger steps only while the nozzle is still well clear; cumulative downward travel capped at 12 mm per session |
 | `ACCEPT` / `ABORT` | Only inside a calibration session |
 | `BED_MESH_CALIBRATE` | `[bed_mesh]` must exist; printer must be homed |
 | `SCREWS_TILT_CALCULATE` | `[screws_tilt_adjust]` must exist; printer must be homed |
-| `SAVE_CONFIG` | Always takes a `printer.cfg` backup first |
+| `SAVE_CONFIG` | Refused unless a `printer.cfg` backup was written first and the new value was confirmed; the value is read back after the restart |
 | `SHAPER_CALIBRATE`, `TEST_RESONANCES` | Blocked without a configured accelerometer |
 | `M104/M140` | Absurd targets refused (>300 °C hotend, >130 °C bed) |
-| `M112` | Never gated on anything |
+| Emergency stop | Never gated on anything. Uses Moonraker's own `/printer/emergency_stop`, and says "stopped" only when Klipper reports it |
 
 `force` acknowledges a **warning**. It can never override a **block** — the
 engine raises regardless, and nothing reaches the printer.
@@ -55,20 +55,21 @@ the app follows your machine.
 
 ## Guided workflows
 
-`app/doctor/workflows.py`. Seven procedures, each a state machine the phone
-drives one step at a time:
+Z offset, bed screws and bed mesh are calibration sessions, in
+`app/calibration/engine.py`. One at a time, never during a print, each step
+waiting for Klipper's own state to confirm the one before. A phone that locks,
+loses Wi-Fi or quits comes back to the same session. If the connection to the
+printer drops, nothing more is sent.
+
+`app/doctor/workflows.py` drives the rest:
 
 | Workflow | Replaces remembering |
 | --- | --- |
 | Home safely | `QUERY_PROBE` → `G28 X Y` → `G28 Z` |
-| Z Offset wizard | `PROBE_CALIBRATE` → `TESTZ` → `ACCEPT` → `SAVE_CONFIG` |
-| Bed screw adjustment | `SCREWS_TILT_CALCULATE`, repeated |
-| Bed mesh | `BED_MESH_CALIBRATE` → `SAVE_CONFIG` |
-| Full bed calibration | screws → Z offset → mesh, in that order |
 | Axis health test | conservative sweeps, then re-home and compare |
 | Input shaper | `ACCELEROMETER_QUERY` → `SHAPER_CALIBRATE` → `SAVE_CONFIG` |
 
-Full bed calibration levels the screws **before** meshing, because a mesh cannot
+Level the screws **before** meshing, because a mesh cannot
 compensate for a badly tilted bed.
 
 ## The three Z numbers
@@ -100,4 +101,4 @@ position feedback.**
 The Axis Health Test gathers indirect evidence: it moves each axis across its
 travel at a conservative speed, re-homes, and compares. It reports "possible
 skipped Y steps", never "Y lost 3.2 mm". Detecting it for certain needs hardware
-that is not installed — see `docs/HARDWARE.md`.
+that is not installed.

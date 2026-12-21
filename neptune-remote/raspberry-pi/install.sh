@@ -105,6 +105,11 @@ fi
 # --------------------------------------------------------------------------- #
 # 4. Copy the backend into /opt
 # --------------------------------------------------------------------------- #
+if [[ -d "${INSTALL_DIR}/app" && "${SKIP_BACKUP:-0}" != 1 ]]; then
+    step "Backing up what is installed now"
+    bash "${SCRIPT_DIR}/backup.sh"
+fi
+
 step "Installing backend into ${INSTALL_DIR}"
 as_root mkdir -p "${INSTALL_DIR}"
 as_root chown "${RUN_USER}:${RUN_GROUP}" "${INSTALL_DIR}"

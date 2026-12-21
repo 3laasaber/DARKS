@@ -66,8 +66,9 @@ struct WizardButton: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             .padding(.horizontal, 12)
             .foregroundStyle(isProminent ? Color.white : tint)
-            .background(
+            .glassSurface(
                 isProminent ? tint : tint.opacity(0.14),
+                isInteractive: isEnabled,
                 in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
             )
             .opacity(isEnabled ? 1 : 0.4)

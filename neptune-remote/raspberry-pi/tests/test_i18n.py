@@ -54,28 +54,53 @@ def test_every_arabic_sentence_has_an_english_one():
     assert not [en for en in known.values() if ARABIC.search(en)]
 
 
+def test_config_and_gcode_findings_are_arabic_for_an_arabic_app():
+    """Every finding both validators and the pre-print check can produce."""
+    left = []
+    for path in ("klipper/validator.py", "gcode/validator.py", "preflight.py"):
+        for node in ast.walk(ast.parse((APP / path).read_text("utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            if name not in {"add", "GCodeIssue"}:
+                continue
+            spoken = [k.value for k in node.keywords if k.arg in {"message", "detail", "remedy", "label"}]
+            spoken += node.args[{"klipper/validator.py": 3, "gcode/validator.py": 2}.get(path, 1):][:1]
+            for text in filter(None, map(template, spoken)):
+                said = text.replace("{}", "7")
+                if not ARABIC.search(i18n.to_language(said, "ar")):
+                    left.append(f"{path}: {text}")
+    assert not left, left
+
+
+def test_a_section_name_and_a_number_survive_in_arabic():
+    said = "[stepper_z] position_min (-3) is not below position_max (-5)."
+    assert i18n.to_language(said, "ar") == "في [stepper_z] قيمة position_min (-3) مش أقل من position_max (-5)."
+
+
 def test_values_survive_translation():
     record = OutageRecord(
         id="1", cause="printer_power", detected_at=0, was_printing=True,
         snapshot=PrintSnapshot(filename="a.gcode", current_layer=412, total_layer=900),
     )
-    advice = i18n.to_english(record.advice_ar())
+    advice = i18n.to_language(record.advice_ar(), "en")
     assert "at layer 412/900" in advice and "G28" in advice and not ARABIC.search(advice)
 
 
 def test_two_sentences_joined_are_both_translated():
     joined = "كل جزء من البرج اتطبع بحرارة مختلفة، من تحت لفوق: " + "200, 210"
-    assert "different temperature" in i18n.to_english(joined) and i18n.to_english(joined).endswith("200, 210")
+    english = i18n.to_language(joined, "en")
+    assert "different temperature" in english and english.endswith("200, 210")
 
 
 def test_someone_elses_words_are_left_alone():
     payload = {"name_ar": "متوازن", "filename": "متين", "title_ar": "متين", "detail": "كلام مش معروف"}
-    assert i18n.translate_payload(payload) == {**payload, "title_ar": "Strong"}
+    assert i18n.translate_payload(payload, "en") == {**payload, "title_ar": "Strong"}
 
 
 def test_only_an_english_client_gets_english():
     app = FastAPI()
-    app.add_middleware(i18n.EnglishAnswers)
+    app.add_middleware(i18n.TranslatedAnswers)
 
     @app.get("/x")
     def x() -> dict:

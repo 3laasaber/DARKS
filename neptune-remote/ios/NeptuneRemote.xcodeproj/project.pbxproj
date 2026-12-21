@@ -196,6 +196,7 @@
 		6EF57426E9B7652E6593E0A8 /* DoctorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DoctorTests.swift"; sourceTree = "<group>"; };
 		A464B815DD4754605B807349 /* EcosystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EcosystemTests.swift"; sourceTree = "<group>"; };
 		CE2FA3344C4CBCB563B766BA /* EstimateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EstimateTests.swift"; sourceTree = "<group>"; };
+		0521AC32F79074C2B28CFD0D /* EveryScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EveryScreenTests.swift"; sourceTree = "<group>"; };
 		B0D19C88425B70FBB6117DED /* ImportLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ImportLinkTests.swift"; sourceTree = "<group>"; };
 		5336349DE8969C1FB5FEA046 /* LinkAndSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LinkAndSafetyTests.swift"; sourceTree = "<group>"; };
 		1384AE822FE8A9A1E18F4655 /* MJPEGStreamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MJPEGStreamTests.swift"; sourceTree = "<group>"; };
@@ -695,6 +696,7 @@
 				6EF57426E9B7652E6593E0A8 /* DoctorTests.swift */,
 				A464B815DD4754605B807349 /* EcosystemTests.swift */,
 				CE2FA3344C4CBCB563B766BA /* EstimateTests.swift */,
+				0521AC32F79074C2B28CFD0D /* EveryScreenTests.swift */,
 				B0D19C88425B70FBB6117DED /* ImportLinkTests.swift */,
 				5336349DE8969C1FB5FEA046 /* LinkAndSafetyTests.swift */,
 				1384AE822FE8A9A1E18F4655 /* MJPEGStreamTests.swift */,
@@ -928,6 +930,7 @@
 		7236910F71B2527336FE61AE /* DoctorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EF57426E9B7652E6593E0A8 /* DoctorTests.swift */; };
 		E96AA42F24E42DA84E1564B3 /* EcosystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A464B815DD4754605B807349 /* EcosystemTests.swift */; };
 		2CD1A241228D625941542824 /* EstimateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2FA3344C4CBCB563B766BA /* EstimateTests.swift */; };
+		A8684FCAEA4B381641FE89CC /* EveryScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0521AC32F79074C2B28CFD0D /* EveryScreenTests.swift */; };
 		641A752D960E753F055BE12A /* ImportLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D19C88425B70FBB6117DED /* ImportLinkTests.swift */; };
 		95418F81D09F3A01166E364C /* LinkAndSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5336349DE8969C1FB5FEA046 /* LinkAndSafetyTests.swift */; };
 		02F1749E080EEB478B57F687 /* MJPEGStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1384AE822FE8A9A1E18F4655 /* MJPEGStreamTests.swift */; };
@@ -1215,6 +1218,7 @@
 				7236910F71B2527336FE61AE /* DoctorTests.swift in Sources */,
 				E96AA42F24E42DA84E1564B3 /* EcosystemTests.swift in Sources */,
 				2CD1A241228D625941542824 /* EstimateTests.swift in Sources */,
+				A8684FCAEA4B381641FE89CC /* EveryScreenTests.swift in Sources */,
 				641A752D960E753F055BE12A /* ImportLinkTests.swift in Sources */,
 				95418F81D09F3A01166E364C /* LinkAndSafetyTests.swift in Sources */,
 				02F1749E080EEB478B57F687 /* MJPEGStreamTests.swift in Sources */,

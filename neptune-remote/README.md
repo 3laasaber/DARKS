@@ -164,7 +164,8 @@ cd neptune-remote/raspberry-pi
 ./install.sh
 ```
 
-Idempotent — safe to re-run. It installs system packages (including FFmpeg and
+Idempotent — safe to re-run. An update backs up the installed service first;
+`./backup.sh --restore <folder>` puts it back. It installs system packages (including FFmpeg and
 `v4l-utils` unless `SKIP_MEDIA=1`), creates a virtualenv, detects your camera,
 looks for a CLI slicer, and installs a systemd unit. **It never touches
 `printer.cfg`, Klipper or Moonraker.**
@@ -231,6 +232,7 @@ rather than producing a fake `.ipa`.
 | [GCODE_SAFETY.md](docs/GCODE_SAFETY.md) | Why toolpaths are never rewritten, and what is validated |
 | [BUILD_IPA.md](docs/BUILD_IPA.md) | Unsigned IPA, signing it yourself, CI |
 | [UX_REVIEW.md](docs/UX_REVIEW.md) | Twelve scenarios walked end to end, and what changed |
+| [OVERHAUL_REPORT_AR.md](docs/OVERHAUL_REPORT_AR.md) | What was broken, why, how to update, and what to try on the printer (Arabic) |
 | [FINAL_REPORT.md](docs/FINAL_REPORT.md) | Every requirement, its status, and the remaining limits |
 
 ---
@@ -238,7 +240,7 @@ rather than producing a fake `.ipa`.
 ## Tests
 
 ```bash
-cd raspberry-pi && python3 -m pytest -q          # 548 passing
+cd raspberry-pi && python3 -m pytest -q          # 1460 passing
 python3 scripts/verify_project.py                # 51 project-wide checks
 ```
 

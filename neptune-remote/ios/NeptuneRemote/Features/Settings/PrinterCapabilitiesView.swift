@@ -392,6 +392,11 @@ struct PrinterCapabilitiesView: View {
                 Text(localized: "capabilities.macro_confirm_body")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if printer.snapshot.isActive {
+                    Label(L.t("capabilities.macro_while_printing"), systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(Theme.danger)
+                }
             }
 
             if macro.hasParameters {

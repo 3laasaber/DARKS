@@ -302,7 +302,9 @@ struct PrintingView: View {
                 BigActionButton(
                     titleKey: snapshot.isPaused ? "action.resume" : "action.pause",
                     systemImage: snapshot.isPaused ? "play.fill" : "pause.fill",
-                    tint: Theme.paused
+                    tint: Theme.paused,
+                    // The screen can outlive the print it was opened for.
+                    isEnabled: snapshot.isActive && !printer.isBusy
                 ) {
                     Task {
                         if snapshot.isPaused {
@@ -316,7 +318,8 @@ struct PrintingView: View {
                 BigActionButton(
                     titleKey: "action.cancel_print",
                     systemImage: "stop.fill",
-                    isDestructive: true
+                    isDestructive: true,
+                    isEnabled: snapshot.isActive
                 ) {
                     showingCancelConfirm = true
                 }
