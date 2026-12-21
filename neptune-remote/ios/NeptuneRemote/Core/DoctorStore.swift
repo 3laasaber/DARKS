@@ -229,27 +229,6 @@ final class DoctorStore: ObservableObject {
         workflow = nil
     }
 
-    /// Screw readings from the current workflow, when it has any.
-    var screws: ScrewsTiltReport? { workflow?.data.screws }
-
-    // MARK: - Z offset stepping
-
-    /// One nudge of the nozzle during PROBE_CALIBRATE.
-    @discardableResult
-    func stepZ(_ delta: Double) async -> CommandDecision? {
-        guard !settings.demoMode else { return nil }
-        do {
-            let decision = try await printer.backend.testZ(delta: delta)
-            Haptics.impact(.light)
-            lastError = nil
-            return decision
-        } catch {
-            lastError = APIError.from(error, host: settings.host)
-            Haptics.error()
-            return nil
-        }
-    }
-
     // MARK: - Safe commands
 
     /// Ask what would happen, without sending anything.

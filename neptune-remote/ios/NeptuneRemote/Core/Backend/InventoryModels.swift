@@ -501,25 +501,6 @@ struct TroubleshootingTopic: Decodable, Identifiable, Equatable, Hashable {
     }
 }
 
-struct BedMeshReport: Decodable, Equatable {
-    let available: Bool
-    let profileName: String?
-    let matrix: [[Double]]?
-    let highest: Double?
-    let lowest: Double?
-    let range: Double?
-    let verdict: String?
-    let verdictKey: String?
-    let messageKey: String?
-
-    enum CodingKeys: String, CodingKey {
-        case available, matrix, highest, lowest, range, verdict
-        case profileName = "profile_name"
-        case verdictKey = "verdict_key"
-        case messageKey = "message_key"
-    }
-}
-
 struct BackupInfo: Decodable, Identifiable, Equatable {
     let filename: String
     let path: String

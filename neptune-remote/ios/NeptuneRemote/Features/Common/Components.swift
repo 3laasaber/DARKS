@@ -273,53 +273,6 @@ struct BigActionButton: View {
     }
 }
 
-// MARK: - Emergency stop
-
-struct EmergencyStopButton: View {
-    let action: () -> Void
-    @State private var isConfirming = false
-
-    var body: some View {
-        Button {
-            Haptics.warning()
-            isConfirming = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.octagon.fill")
-                    .font(.title2)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(localized: "action.emergency_stop")
-                        .font(.headline)
-                    Text(localized: "action.emergency_stop.subtitle")
-                        .font(.caption2)
-                        .opacity(0.85)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                    .fill(Theme.danger)
-            }
-            .foregroundStyle(.white)
-            .shadow(color: Theme.danger.opacity(0.35), radius: 12, y: 6)
-        }
-        .buttonStyle(.plain)
-        .confirmationDialog(
-            L.t("action.emergency_stop.confirm"),
-            isPresented: $isConfirming,
-            titleVisibility: .visible
-        ) {
-            Button(L.t("action.emergency_stop"), role: .destructive, action: action)
-            Button(L.t("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(localized: "action.emergency_stop.message")
-        }
-    }
-}
-
 // MARK: - Progress ring
 
 struct ProgressRing: View {

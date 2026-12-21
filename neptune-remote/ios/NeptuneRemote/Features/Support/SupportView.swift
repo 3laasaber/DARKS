@@ -23,7 +23,7 @@ struct SupportView: View {
 
             Section {
                 NavigationLink {
-                    BedMeshView()
+                    BedMeshScreen()
                 } label: {
                     Label(L.t("bedmesh.title"), systemImage: "grid")
                 }

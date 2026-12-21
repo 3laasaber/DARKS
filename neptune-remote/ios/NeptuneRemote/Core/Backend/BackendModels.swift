@@ -1462,9 +1462,14 @@ struct CalibrationItem: Decodable, Equatable, Identifiable {
     let warnings: [String]
     let value: Double?
     let measuredAt: Double?
+    /// Names `detail` and `warnings`, so they can be said in the app's language.
+    var reason = ""
+    var warningCodes: [String] = []
+    var values: [String: ConfigValue] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case id, state, ok, value
+        case id, state, ok, value, reason, values
+        case warningCodes = "warning_codes"
         case title = "title_ar"
         case detail = "detail_ar"
         case warnings = "warnings_ar"
@@ -1481,6 +1486,9 @@ struct CalibrationItem: Decodable, Equatable, Identifiable {
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
         value = try container.decodeIfPresent(Double.self, forKey: .value)
         measuredAt = try container.decodeIfPresent(Double.self, forKey: .measuredAt)
+        reason = try container.decodeIfPresent(String.self, forKey: .reason) ?? ""
+        warningCodes = try container.decodeIfPresent([String].self, forKey: .warningCodes) ?? []
+        values = try container.decodeIfPresent([String: ConfigValue].self, forKey: .values) ?? [:]
     }
 
     init(id: String, state: String, ok: Bool, title: String, detail: String,

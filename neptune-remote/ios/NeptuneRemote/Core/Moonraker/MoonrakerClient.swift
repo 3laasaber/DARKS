@@ -7,11 +7,29 @@ actor MoonrakerClient {
     private var config: ConnectionConfig
     private var apiKey: String
     private let http: HTTPClient
+    /// For G-code. Moonraker answers when the script has *finished*, and a
+    /// G28 or a mesh takes minutes: a short timeout here is what used to turn
+    /// a moving printer into "unreachable".
+    private let commandHTTP: HTTPClient
+    /// Its own connections, so an emergency stop never waits behind a G28 or
+    /// a file upload for a free slot.
+    private let emergencyHTTP: HTTPClient
 
-    init(config: ConnectionConfig, apiKey: String = "", http: HTTPClient = HTTPClient()) {
+    static let commandTimeout: TimeInterval = 3600
+
+    init(
+        config: ConnectionConfig,
+        apiKey: String = "",
+        http: HTTPClient = HTTPClient(),
+        commandHTTP: HTTPClient? = nil,
+        emergencyHTTP: HTTPClient? = nil
+    ) {
         self.config = config
         self.apiKey = apiKey
         self.http = http
+        self.commandHTTP = commandHTTP
+            ?? HTTPClient(timeout: Self.commandTimeout, resourceTimeout: Self.commandTimeout + 60)
+        self.emergencyHTTP = emergencyHTTP ?? HTTPClient(timeout: 5, resourceTimeout: 6)
     }
 
     /// Whichever candidate answered last. Sticky, so the whole session does not
@@ -268,7 +286,8 @@ actor MoonrakerClient {
             var snapshot = PrinterSnapshot()
             snapshot.isOnline = true
             snapshot.klippy = KlippyState(raw: info.klippyState)
-            snapshot.state = .error
+            // Not `.error`: that is print_stats saying a *print* failed.
+            snapshot.state = .unknown
             snapshot.errorMessage = L.t("error.klipper_not_ready")
             snapshot.lastUpdate = Date()
             return snapshot
@@ -283,55 +302,111 @@ actor MoonrakerClient {
 
     // MARK: - Print control
 
+    /// Sends one script and waits for Klipper to finish it.
+    ///
+    /// Sent exactly once. When no answer comes back the error is
+    /// `.outcomeUnknown`, and nothing in this app replays it.
+    ///
+    /// - Parameter preflight: ask Moonraker something harmless first, so an
+    ///   unreachable printer is reported in seconds with nothing sent.
     @discardableResult
-    func runGCode(_ script: String) async throws -> Bool {
+    func runGCode(_ script: String, preflight: Bool = false) async throws -> Bool {
         let trimmed = script.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw APIError.unknown(L.t("terminal.empty_command")) }
-        _ = try await http.data(
-            try request(
-                "printer/gcode/script",
-                method: "POST",
-                query: [URLQueryItem(name: "script", value: trimmed)],
-                timeout: 60
-            )
+        try await command(
+            "printer/gcode/script",
+            query: [URLQueryItem(name: "script", value: trimmed)],
+            preflight: preflight
         )
         return true
     }
 
+    private func command(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        timeout: TimeInterval = MoonrakerClient.commandTimeout,
+        preflight: Bool = false
+    ) async throws {
+        if preflight || resolvedBase == nil {
+            let info = try await resolveBase()
+            guard info.klippyConnected else { throw APIError.klippyDisconnected }
+        }
+        var request = try request(path, method: "POST", query: query, timeout: timeout)
+        request.isCommand = true
+        _ = try await commandHTTP.data(request)
+    }
+
     func startPrint(filename: String) async throws {
-        _ = try await http.data(
-            try request(
-                "printer/print/start",
-                method: "POST",
-                query: [URLQueryItem(name: "filename", value: filename)],
-                timeout: 60
-            )
+        try await command(
+            "printer/print/start", query: [URLQueryItem(name: "filename", value: filename)]
         )
     }
 
-    func pausePrint() async throws {
-        _ = try await http.data(try request("printer/print/pause", method: "POST", timeout: 30))
-    }
+    func pausePrint() async throws { try await command("printer/print/pause") }
 
-    func resumePrint() async throws {
-        _ = try await http.data(try request("printer/print/resume", method: "POST", timeout: 30))
-    }
+    func resumePrint() async throws { try await command("printer/print/resume") }
 
-    func cancelPrint() async throws {
-        _ = try await http.data(try request("printer/print/cancel", method: "POST", timeout: 30))
-    }
+    func cancelPrint() async throws { try await command("printer/print/cancel") }
 
+    /// Moonraker's dedicated endpoint, which bypasses the G-code queue.
+    ///
+    /// Tries every address this printer is known by, because the one time it
+    /// matters is the time nginx might be the broken part. Returning means
+    /// Moonraker answered; whether Klipper really stopped is
+    /// `confirmShutdown()`'s job.
     func emergencyStop() async throws {
-        _ = try await http.data(try request("printer/emergency_stop", method: "POST", timeout: 10))
+        var candidates = config.moonrakerBaseURLCandidates
+        if let resolvedBase {
+            candidates.removeAll { $0 == resolvedBase }
+            candidates.insert(resolvedBase, at: 0)
+        }
+        var firstError: APIError?
+        for base in candidates {
+            do {
+                _ = try await emergencyHTTP.data(
+                    HTTPClient.Request(
+                        url: base.appendingPathComponent("printer/emergency_stop"),
+                        method: "POST", headers: headers, timeout: 4
+                    )
+                )
+                return
+            } catch {
+                firstError = firstError ?? APIError.from(error, host: config.host)
+            }
+        }
+        throw firstError ?? APIError.notConfigured
     }
 
-    func restartKlipper() async throws {
-        _ = try await http.data(try request("printer/restart", method: "POST", timeout: 30))
+    /// Whether Klipper now reports itself stopped. `nil` when nobody can say.
+    func confirmShutdown() async -> Bool? {
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 400_000_000) }
+            guard let base = baseURL else { return nil }
+            let info = try? await emergencyHTTP.decode(
+                MoonrakerEnvelope<MoonrakerServerInfo>.self,
+                from: HTTPClient.Request(
+                    url: base.appendingPathComponent("server/info"), headers: headers, timeout: 3
+                )
+            ).result
+            guard let info else { continue }
+            if info.klippyState == "shutdown" { return true }
+            if attempt == 3 { return false }
+        }
+        return nil
     }
 
-    func restartFirmware() async throws {
-        _ = try await http.data(try request("printer/firmware_restart", method: "POST", timeout: 30))
+    /// `QUERY_PROBE`, then the reading itself from the `probe` object.
+    /// `nil` when Klipper did not report one - which callers treat as unsafe.
+    func readProbe(object: String) async throws -> Bool? {
+        try await runGCode("QUERY_PROBE")
+        let status = try await queryStatus(objects: [object])
+        guard let value = status.section(object)?["last_query"] else { return nil }
+        return value.boolValue ?? value.doubleValue.map { $0 != 0 }
     }
+
+    func restartKlipper() async throws { try await command("printer/restart", timeout: 60) }
+
+    func restartFirmware() async throws { try await command("printer/firmware_restart", timeout: 60) }
 
     func restartService(_ service: String) async throws {
         _ = try await http.data(
@@ -375,8 +450,12 @@ actor MoonrakerClient {
     }
 
     func uploadGCode(filename: String, data: Data, startPrint: Bool = false) async throws -> String {
-        guard let base = config.moonrakerBaseURL else { throw APIError.notConfigured }
-        let (responseData, _) = try await http.upload(
+        // The address that answered, not the one that was typed: with nginx
+        // down everything else already falls back to Moonraker's own port, and
+        // an upload that did not was the one thing that still failed.
+        if resolvedBase == nil { try await resolveBase() }
+        guard let base = baseURL else { throw APIError.notConfigured }
+        let (responseData, _) = try await commandHTTP.upload(
             url: base.appendingPathComponent("server/files/upload"),
             fieldName: "file",
             filename: filename,
@@ -397,15 +476,15 @@ actor MoonrakerClient {
     }
 
     /// URL of an embedded thumbnail so SwiftUI's AsyncImage can load it directly.
-    nonisolated func thumbnailURL(for relativePath: String, config: ConnectionConfig) -> URL? {
-        guard let base = config.moonrakerBaseURL else { return nil }
+    nonisolated static func thumbnailURL(for relativePath: String, base: URL) -> URL? {
         let encoded = relativePath
             .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? relativePath
         return URL(string: "\(base.absoluteString)/server/files/gcodes/\(encoded)")
     }
 
     func thumbnailURL(for relativePath: String) -> URL? {
-        thumbnailURL(for: relativePath, config: config)
+        guard let base = baseURL else { return nil }
+        return Self.thumbnailURL(for: relativePath, base: base)
     }
 
     // MARK: - Power devices

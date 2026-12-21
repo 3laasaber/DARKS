@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
+from ..moonraker import MoonrakerError
 from ..safety.engine import CommandKind, CommandDecision, SafetyBlocked, Severity, classify
 
 
@@ -54,6 +55,8 @@ class WorkflowStep:
     manual: bool = False
     state: StepState = StepState.PENDING
     message: str = ""
+    #: Names the message, so the app can say it in the person's own language.
+    message_key: str = ""
     output: str = ""
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
@@ -68,6 +71,7 @@ class WorkflowStep:
             "manual": self.manual,
             "state": self.state.value,
             "message": self.message,
+            "message_key": self.message_key,
             "output": self.output[-4000:],
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -410,6 +414,9 @@ class WorkflowRunner:
                     if reading is not False:
                         # Not a warning to click through: every step after this
                         # one trusts the probe to stop the nozzle.
+                        step.message_key = (
+                            "calib.probe_unreadable" if reading is None else "calib.probe_triggered"
+                        )
                         raise RuntimeError(
                             "Could not read the probe, so nothing was moved."
                             if reading is None
@@ -429,6 +436,8 @@ class WorkflowRunner:
                     workflow.state = WorkflowState.WAITING_FOR_USER
                     workflow.message = decision.issues[-1].message if decision.issues else ""
                     step.message = workflow.message
+                    if decision.issues:
+                        step.message_key = f"safety.{decision.issues[-1].code}"
                     workflow.updated_at = time.time()
                     return workflow
 
@@ -439,6 +448,9 @@ class WorkflowRunner:
             step.state = StepState.FAILED
             step.finished_at = time.time()
             step.message = "; ".join(blocked.decision.blocked_reasons())
+            step.message_key = next(
+                (f"safety.{i.code}" for i in blocked.decision.issues if i.severity is Severity.BLOCKED), ""
+            )
             step.decisions.append(blocked.decision.as_dict())
             workflow.state = WorkflowState.FAILED
             workflow.message = step.message
@@ -448,6 +460,8 @@ class WorkflowRunner:
             step.state = StepState.FAILED
             step.finished_at = time.time()
             step.message = str(error)
+            if not step.message_key:
+                step.message_key = f"conn.{error.kind}" if isinstance(error, MoonrakerError) else ""
             workflow.state = WorkflowState.FAILED
             workflow.message = str(error)
             workflow.updated_at = time.time()
@@ -496,6 +510,7 @@ class WorkflowRunner:
             step.state = StepState.PENDING
             step.output = ""
             step.message = ""
+            step.message_key = ""
             step.decisions.clear()
         return await self.advance()
 
@@ -509,6 +524,8 @@ class WorkflowRunner:
                 workflow.current = index
                 step.state = StepState.PENDING
                 step.output = ""
+                step.message = ""
+                step.message_key = ""
                 step.decisions.clear()
                 workflow.state = WorkflowState.RUNNING
                 workflow.updated_at = time.time()

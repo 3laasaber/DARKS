@@ -14,7 +14,6 @@ final class SupportStore: ObservableObject {
 
     @Published private(set) var diagnostics: DiagnosticsReport?
     @Published private(set) var topics: [TroubleshootingTopic] = []
-    @Published private(set) var bedMesh: BedMeshReport?
     @Published private(set) var backups: [BackupInfo] = []
 
     @Published private(set) var isRunningDiagnostics = false
@@ -138,35 +137,6 @@ final class SupportStore: ObservableObject {
             .first(where: { !$0.isEmpty && $0.lowercased() != "printer is ready" })
         else { return nil }
         return await translate(message)
-    }
-
-    // MARK: - Bed mesh
-
-    func loadBedMesh() async {
-        if settings.demoMode {
-            bedMesh = DemoSupport.bedMesh
-            return
-        }
-        do {
-            bedMesh = try await printer.backend.bedMesh()
-            lastError = nil
-        } catch {
-            lastError = APIError.from(error, host: settings.host)
-        }
-    }
-
-    /// Runs a fresh probe, then reloads the mesh. Refuses while printing.
-    func calibrateBedMesh() async {
-        guard !printer.snapshot.isPrinting else {
-            lastError = .unknown(L.t("bedmesh.blocked.printing"))
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-        guard await printer.send(gcode: "BED_MESH_CALIBRATE") else { return }
-        // The probe run takes a while; the mesh is only meaningful afterwards.
-        try? await Task.sleep(nanoseconds: 3_000_000_000)
-        await loadBedMesh()
     }
 
     // MARK: - Backups
@@ -322,20 +292,6 @@ enum DemoSupport {
             quickFixesAR: ["جفف الفلامنت", "قلل الحرارة تدريجياً", "زوّد سرعة الـ Travel"]
         )
     ]
-
-    static let bedMesh = BedMeshReport(
-        available: true,
-        profileName: "default",
-        matrix: [
-            [-0.08, -0.04, 0.01, 0.03, 0.02],
-            [-0.05, -0.01, 0.02, 0.05, 0.04],
-            [-0.02, 0.01, 0.04, 0.06, 0.05],
-            [0.00, 0.03, 0.05, 0.07, 0.06],
-            [0.02, 0.04, 0.06, 0.09, 0.08]
-        ],
-        highest: 0.09, lowest: -0.08, range: 0.17,
-        verdict: "good", verdictKey: "bedmesh.verdict.good", messageKey: nil
-    )
 
     static let backups: [BackupInfo] = [
         BackupInfo(

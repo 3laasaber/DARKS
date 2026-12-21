@@ -330,10 +330,6 @@ struct PrintingView: View {
                     Task { await media.toggleRecording() }
                 }
             }
-
-            EmergencyStopButton {
-                Task { await printer.emergencyStop() }
-            }
         }
         .confirmationDialog(
             L.t("action.cancel_print.confirm"),

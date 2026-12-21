@@ -9,11 +9,13 @@ final class MoonrakerSocket {
 
     enum Event {
         case connected
-        case disconnected(String?)
+        case disconnected(APIError)
         case status(PrinterObjects)
         case gcodeResponse(String)
         case klippyReady
+        /// Klipper stopped itself: emergency stop, thermal runaway, lost MCU.
         case klippyShutdown
+        /// Klipper's process is gone. A different fault with a different fix.
         case klippyDisconnected
         case printerError(String)
     }
@@ -22,7 +24,7 @@ final class MoonrakerSocket {
         case idle
         case connecting
         case connected
-        case failed(String)
+        case failed(APIError)
     }
 
     private(set) var state: ConnectionState = .idle {
@@ -134,7 +136,7 @@ final class MoonrakerSocket {
         hasFailedThisAttempt = false
         let candidates = config.moonrakerWebSocketURLCandidates
         guard !candidates.isEmpty else {
-            state = .failed(L.t("error.invalid_url"))
+            state = .failed(.invalidURL)
             return
         }
         let url = candidates[candidateIndex % candidates.count]
@@ -209,15 +211,24 @@ final class MoonrakerSocket {
         }
     }
 
+    /// `server.connection.identify`. The key goes here as well as in the
+    /// upgrade header: a reverse proxy may drop the header, and Moonraker then
+    /// treats every request on the socket as unauthenticated.
+    static func identity(apiKey: String) -> [String: Any] {
+        var params: [String: Any] = [
+            "client_name": "Neptune 3 Plus Remote",
+            "version": Bundle.main.appVersion,
+            "type": "mobile",
+            "url": "https://github.com/alaa2134/darks"
+        ]
+        if !apiKey.isEmpty { params["api_key"] = apiKey }
+        return params
+    }
+
     private func handshake() async {
         await send(
             method: "server.connection.identify",
-            params: [
-                "client_name": "Neptune 3 Plus Remote",
-                "version": Bundle.main.appVersion,
-                "type": "mobile",
-                "url": "https://github.com/alaa2134/darks"
-            ]
+            params: Self.identity(apiKey: apiKey)
         )
         await subscribe()
     }
@@ -236,11 +247,6 @@ final class MoonrakerSocket {
             objects[name] = NSNull()
         }
         await send(method: "printer.objects.subscribe", params: ["objects": objects])
-    }
-
-    /// Fire-and-forget G-code over the socket (used by the terminal for speed).
-    func sendGCode(_ script: String) async {
-        await send(method: "printer.gcode.script", params: ["script": script])
     }
 
     // MARK: - Receiving
@@ -290,6 +296,16 @@ final class MoonrakerSocket {
             return
         }
 
+        // An error reply to identify/subscribe. Only a rejected key matters:
+        // "Klippy not connected" resolves itself on notify_klippy_ready.
+        if let failure = object["error"] as? [String: Any] {
+            if failure["code"] as? Int == 401 {
+                shouldReconnect = false
+                fail(with: .unauthorized)
+            }
+            return
+        }
+
         guard let method = object["method"] as? String else { return }
         let params = object["params"]
 
@@ -332,6 +348,18 @@ final class MoonrakerSocket {
     // MARK: - Failure handling
 
     private func handleFailure(_ error: Error) {
+        // A refused upgrade carries its reason in the HTTP response, not in
+        // the URLError, which only says "bad server response".
+        let status = (task?.response as? HTTPURLResponse)?.statusCode
+        if status == 401 || status == 403 {
+            shouldReconnect = false
+            fail(with: .unauthorized)
+        } else {
+            fail(with: APIError.from(error, host: config.host))
+        }
+    }
+
+    private func fail(with error: APIError) {
         // Both the receive loop and the ping timer report the same dead socket,
         // and the first one to arrive is the one that counts.
         guard !hasFailedThisAttempt else { return }
@@ -343,9 +371,8 @@ final class MoonrakerSocket {
         if state != .connected {
             candidateIndex += 1
         }
-        let message = APIError.from(error, host: config.host).localizedDescription
-        state = .failed(message)
-        onEvent?(.disconnected(message))
+        state = .failed(error)
+        onEvent?(.disconnected(error))
         // The heartbeat belongs to the socket that just died. Left running, it
         // would keep firing every twenty seconds against a nil task for as long
         // as the reconnect backoff lasts.
@@ -357,8 +384,8 @@ final class MoonrakerSocket {
 
     private func scheduleReconnect() {
         guard shouldReconnect, reconnectTask == nil else { return }
-        reconnectAttempt = min(reconnectAttempt + 1, 6)
-        let delay = min(pow(2.0, Double(reconnectAttempt)), 30.0)
+        reconnectAttempt += 1
+        let delay = ReconnectBackoff.delay(attempt: reconnectAttempt)
 
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -369,6 +396,23 @@ final class MoonrakerSocket {
                 self.openConnection()
             }
         }
+    }
+}
+
+/// Waits between reconnection attempts: 1, 2, 4 ... 30 seconds, each spread by
+/// a random quarter so two sockets and a widget do not all come back to a Pi
+/// that is still booting in the same instant.
+///
+/// Only *connections* are ever retried. No command goes through here.
+enum ReconnectBackoff {
+    static let maximum: TimeInterval = 30
+
+    static func delay(
+        attempt: Int,
+        jitter: Double = Double.random(in: -0.25...0.25)
+    ) -> TimeInterval {
+        let base = min(pow(2.0, Double(max(attempt, 1) - 1)), maximum)
+        return min(max(base * (1 + jitter), 0.5), maximum)
     }
 }
 

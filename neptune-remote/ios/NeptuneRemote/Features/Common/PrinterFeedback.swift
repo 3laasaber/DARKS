@@ -26,19 +26,28 @@ struct PrinterFeedback: ViewModifier {
     /// Long enough to read a clamped-temperature note in a second language,
     /// short enough not to sit over the tab bar.
     private static let noteSeconds: UInt64 = 5
+    private static let tabBarHeight: CGFloat = 49
+    /// Lets the last row of any list scroll clear of the emergency stop.
+    private static let bottomClearance: CGFloat = 70
+
+    @State private var showsDiagnostics = false
 
     func body(content: Content) -> some View {
-        content
-            // Staleness goes at the top and cannot be dismissed, because it is a
-            // condition rather than an event: while it is true, every number
-            // below it is history. The bottom banners are for things that
-            // happened and are over.
-            .overlay(alignment: .top) { staleStrip }
+        // The strip goes above the screen, not over it, so it never hides a
+        // title or a back button. It cannot be dismissed, because it is a
+        // condition rather than an event: while it is true, every number below
+        // it is history. The bottom banners are for things that happened.
+        VStack(spacing: 0) {
+            linkStrip
+            content.contentMargins(.bottom, Self.bottomClearance, for: .scrollContent)
+        }
+            .animation(.easeOut(duration: 0.25), value: strip)
             .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     if let error = printer.lastError {
                         banner(
                             text: error.localizedDescription,
+                            detail: error.technicalDetail,
                             symbol: "exclamationmark.triangle.fill",
                             tint: Theme.danger
                         ) {
@@ -51,6 +60,7 @@ struct PrinterFeedback: ViewModifier {
                         // commands and showed nothing when they failed.
                         banner(
                             text: error.localizedDescription,
+                            detail: error.technicalDetail,
                             symbol: "exclamationmark.triangle.fill",
                             tint: Theme.danger
                         ) {
@@ -73,12 +83,33 @@ struct PrinterFeedback: ViewModifier {
                             if printer.lastMessage == message { printer.lastMessage = nil }
                         }
                     }
+                    HStack {
+                        Spacer()
+                        EmergencyStopFloat()
+                    }
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 14)
+                .padding(.bottom, Self.tabBarHeight + 6)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .animation(.easeOut(duration: 0.25), value: printer.lastError)
                 .animation(.easeOut(duration: 0.25), value: errors.latest)
                 .animation(.easeOut(duration: 0.25), value: printer.lastMessage)
+            }
+            .overlay {
+                if let status = printer.emergencyStopStatus {
+                    EmergencyStopReportView(status: status).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: printer.emergencyStopStatus)
+            .sheet(isPresented: $showsDiagnostics) {
+                NavigationStack {
+                    NetworkDiagnosticsView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L.t("common.close")) { showsDiagnostics = false }
+                            }
+                        }
+                }
             }
     }
 
@@ -89,33 +120,66 @@ struct PrinterFeedback: ViewModifier {
     /// the connection dropped, with nothing to distinguish a bed reading one
     /// second old from one three minutes old - and the difference between those
     /// two is whether it is safe to put your hand in the machine.
+    ///
+    /// A broken link outranks old numbers: it is the reason for them.
+    private enum Strip: Equatable {
+        case link(PrinterStore.LinkState)
+        case stale
+    }
+
+    private var strip: Strip? {
+        if printer.linkState.isFault { return .link(printer.linkState) }
+        return printer.isSnapshotStale ? .stale : nil
+    }
+
     @ViewBuilder
-    private var staleStrip: some View {
-        if printer.isSnapshotStale {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.badge.exclamationmark")
-                    .font(.caption)
-                Text(L.t("status.stale", Format.duration(printer.snapshot.age)))
-                    .font(.caption.weight(.medium))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var linkStrip: some View {
+        switch strip {
+        case .link(let state):
+            Button {
+                showsDiagnostics = true
+            } label: {
+                stripLabel(
+                    L.t(state.localizationKey), symbol: "exclamationmark.triangle.fill",
+                    tint: Theme.danger, action: L.t("link.diagnose")
+                )
             }
-            .foregroundStyle(Theme.paused)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(.regularMaterial)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Theme.paused.opacity(0.4)).frame(height: 1)
-            }
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .animation(.easeOut(duration: 0.25), value: printer.isSnapshotStale)
-            .accessibilityAddTraits(.isStaticText)
+            .buttonStyle(.plain)
+            .accessibilityHint(L.t(state.hintKey))
+        case .stale:
+            stripLabel(
+                L.t("status.stale", Format.duration(printer.snapshot.age)),
+                symbol: "clock.badge.exclamationmark", tint: Theme.paused
+            )
+        case nil:
+            EmptyView()
         }
+    }
+
+    private func stripLabel(
+        _ text: String, symbol: String, tint: Color, action: String? = nil
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text)
+                .fontWeight(.medium)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if let action { Text(action).fontWeight(.bold).foregroundStyle(Theme.accent) }
+        }
+        .font(.footnote)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 40)
+        .background { tint.opacity(0.14).background(Theme.pageFill).ignoresSafeArea(edges: .top) }
+        .contentShape(Rectangle())
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private func banner(
         text: String,
+        detail: String? = nil,
         symbol: String,
         tint: Color,
         onDismiss: @escaping () -> Void
@@ -123,14 +187,26 @@ struct PrinterFeedback: ViewModifier {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
-            Text(text)
-                .font(.caption)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(text)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail {
+                    // Klipper's own words, for searching and for support.
+                    Text(detail)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .environment(\.layoutDirection, .leftToRight)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(L.t("common.dismiss"))
         }

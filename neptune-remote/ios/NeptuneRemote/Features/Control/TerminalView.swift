@@ -81,7 +81,7 @@ struct TerminalView: View {
 
     private func shortcutChip(_ text: String, isFavourite: Bool) -> some View {
         Button {
-            Task { await printer.send(gcode: text) }
+            Task { await printer.sendFromTerminal(text) }
             Haptics.selection()
         } label: {
             HStack(spacing: 4) {
@@ -181,7 +181,9 @@ struct TerminalView: View {
             .buttonStyle(.plain)
             .disabled(command.trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        .padding(.horizontal)
+        .padding(.leading)
+        // The emergency stop floats over this corner; Send must not be under it.
+        .padding(.trailing, EmergencyStopFloat.clearance)
         .padding(.vertical, 10)
         .background(.bar)
     }
@@ -190,7 +192,7 @@ struct TerminalView: View {
         let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         command = ""
-        Task { await printer.send(gcode: text) }
+        Task { await printer.sendFromTerminal(text) }
     }
 }
 

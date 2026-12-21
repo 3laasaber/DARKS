@@ -17,16 +17,16 @@ import SwiftUI
 /// A permanent green panel is furniture; a card that appears when something
 /// needs doing is information.
 struct CalibrationCard: View {
-    /// Called with the workflow kind once it has really started.
+    /// Called with the calibration to open.
     ///
     /// Navigation is the caller's, not this card's: a `.navigationDestination`
     /// declared inside a `LazyVStack` is only registered while the row that
     /// owns it happens to be built, which is exactly the kind of "the button
     /// does nothing" this app has already been bitten by once.
-    let onOpen: (String) -> Void
+    let onOpen: (CalibrationSession.Kind) -> Void
 
     @EnvironmentObject private var calibration: CalibrationStore
-    @EnvironmentObject private var doctor: DoctorStore
+    @EnvironmentObject private var leveling: BedCalibrationStore
 
     private var status: CalibrationStatus? { calibration.status }
 
@@ -57,8 +57,8 @@ struct CalibrationCard: View {
                     .font(.subheadline.weight(.semibold))
                 // The one thing to do first, named. Three outstanding items is
                 // a to-do list; the first of them is a next step.
-                if !status.nextTitle.isEmpty {
-                    Text(L.t("calibration.card.start_with") + " " + status.nextTitle)
+                if let next = status.items.first(where: { $0.id == status.nextID }) {
+                    Text(L.t("calibration.card.start_with") + " " + next.displayTitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -70,16 +70,17 @@ struct CalibrationCard: View {
 
     private func row(_ item: CalibrationItem, isNext: Bool) -> some View {
         Button {
-            open(item)
+            // A session already open is resumed: only one may own the toolhead.
+            if let kind = leveling.activeSession?.kind ?? item.kind { onOpen(kind) }
         } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: symbol(for: item))
-                    .foregroundStyle(tint(for: item))
+                Image(systemName: item.symbol)
+                    .foregroundStyle(item.tint)
                     .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(item.title)
+                        Text(item.displayTitle)
                             .font(.subheadline.weight(isNext ? .semibold : .regular))
                         if isNext {
                             Text(localized: "calibration.card.next")
@@ -89,7 +90,7 @@ struct CalibrationCard: View {
                                 .background(Theme.accent.opacity(0.2), in: Capsule())
                         }
                     }
-                    Text(item.detail)
+                    Text(item.displayDetail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -98,7 +99,7 @@ struct CalibrationCard: View {
                     // that is otherwise done: "the mesh is saved but nothing
                     // loads it" is not a smaller version of "no mesh", it is a
                     // different problem with a different fix.
-                    ForEach(item.warnings, id: \.self) { warning in
+                    ForEach(item.displayWarnings, id: \.self) { warning in
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2)
                             .foregroundStyle(Theme.paused)
@@ -115,28 +116,40 @@ struct CalibrationCard: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    /// Starts the wizard, then navigates - the same order the calibration hub
-    /// uses, because WorkflowView draws a run that has to exist first.
-    ///
-    /// A run already in progress is resumed rather than restarted: only one
-    /// procedure may move the toolhead at a time, so starting a second one is
-    /// refused by the backend and would surface here as an error on a tap that
-    /// looks like it should just work.
-    private func open(_ item: CalibrationItem) {
-        if let run = doctor.workflow, !run.finished {
-            onOpen(run.kind)
-            return
-        }
-        Task {
-            if await doctor.startWorkflow(item.id) {
-                onOpen(item.id)
-            }
+/// How a calibration's state looks and reads, shared by the home card and the
+/// calibration hub.
+extension CalibrationItem {
+    var kind: CalibrationSession.Kind? {
+        switch id {
+        case "screws_tilt": return .screws
+        case "z_offset": return .zOffset
+        case "bed_mesh": return .mesh
+        default: return nil
         }
     }
 
-    private func symbol(for item: CalibrationItem) -> String {
-        switch item.state {
+    var displayTitle: String { kind.map { L.t($0.titleKey) } ?? title }
+
+    var displayDetail: String {
+        APIError.message(
+            key: "calibration.reason.\(reason)", detail: detail,
+            values: values.compactMapValues(\.stringValue)
+        )
+    }
+
+    var displayWarnings: [String] {
+        guard !warningCodes.isEmpty else { return warnings }
+        return warningCodes.map {
+            APIError.message(
+                key: "calibration.reason.\($0)", detail: "", values: values.compactMapValues(\.stringValue)
+            )
+        }
+    }
+
+    var symbol: String {
+        switch state {
         case "done": return "checkmark.circle.fill"
         case "missing": return "xmark.circle.fill"
         case "not_applicable": return "minus.circle"
@@ -144,9 +157,9 @@ struct CalibrationCard: View {
         }
     }
 
-    private func tint(for item: CalibrationItem) -> Color {
-        switch item.state {
-        case "done": return item.warnings.isEmpty ? Theme.printing : Theme.paused
+    var tint: Color {
+        switch state {
+        case "done": return warnings.isEmpty && warningCodes.isEmpty ? Theme.printing : Theme.paused
         case "missing": return Theme.danger
         case "not_applicable": return .secondary
         default: return Theme.paused

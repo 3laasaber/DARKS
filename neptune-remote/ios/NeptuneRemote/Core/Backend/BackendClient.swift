@@ -9,11 +9,26 @@ actor BackendClient {
     private(set) var token: String
     /// Shared with the endpoint extensions in BackendClient+Library.swift.
     let http: HTTPClient
+    /// For requests that move the machine and answer when it has stopped. A
+    /// session's own limits cap every request on it, so the long ones need a
+    /// session of their own.
+    let commandHTTP: HTTPClient
+    private let emergencyHTTP: HTTPClient
 
     init(config: ConnectionConfig, token: String = "", http: HTTPClient = HTTPClient()) {
         self.config = config
         self.token = token
         self.http = http
+        commandHTTP = HTTPClient(timeout: 3600, resourceTimeout: 3660)
+        emergencyHTTP = HTTPClient(timeout: 8, resourceTimeout: 9)
+    }
+
+    /// Ask the Pi to stop the printer. Answers with what was *proved*.
+    func emergencyStop() async throws -> EmergencyStopReport {
+        try await emergencyHTTP.decode(
+            EmergencyStopReport.self,
+            from: try request("printer/emergency-stop", method: "POST", timeout: 8)
+        )
     }
 
     func update(config: ConnectionConfig, token: String) {
@@ -48,10 +63,8 @@ actor BackendClient {
         body: Data? = nil,
         timeout: TimeInterval? = nil
     ) async throws -> T {
-        try await http.decode(
-            T.self,
-            from: try request(path, method: method, query: query, body: body, timeout: timeout)
-        )
+        let request = try request(path, method: method, query: query, body: body, timeout: timeout)
+        return try await (request.isCommand ? commandHTTP : http).decode(T.self, from: request)
     }
 
     @discardableResult
@@ -62,9 +75,8 @@ actor BackendClient {
         body: Data? = nil,
         timeout: TimeInterval? = nil
     ) async throws -> Data {
-        let (data, _) = try await http.data(
-            try request(path, method: method, query: query, body: body, timeout: timeout)
-        )
+        let request = try request(path, method: method, query: query, body: body, timeout: timeout)
+        let (data, _) = try await (request.isCommand ? commandHTTP : http).data(request)
         return data
     }
 
@@ -82,7 +94,11 @@ actor BackendClient {
             headers: headers,
             body: body,
             contentType: body == nil ? nil : "application/json",
-            timeout: timeout
+            timeout: timeout,
+            // The two families that can be moving the machine while they
+            // are being answered.
+            isCommand: method != "GET"
+                && (path.hasPrefix("doctor/") || path.hasPrefix("calibration/"))
         )
     }
 

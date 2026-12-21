@@ -128,24 +128,6 @@ extension BackendClient {
         try await raw(path: "doctor/workflows/cancel", method: "POST", timeout: 20)
     }
 
-    /// One step of the Z Offset wizard. Negative moves the nozzle down.
-    func testZ(delta: Double) async throws -> CommandDecision {
-        struct Payload: Encodable { let delta: Double }
-        struct Response: Decodable { let decision: CommandDecision; let totalDownMM: Double
-            enum CodingKeys: String, CodingKey {
-                case decision
-                case totalDownMM = "total_down_mm"
-            }
-        }
-        return try await decode(
-            Response.self,
-            path: "doctor/calibrate/testz",
-            method: "POST",
-            body: try await http.encodeBody(Payload(delta: delta)),
-            timeout: 60
-        ).decision
-    }
-
     // MARK: - printer.cfg
 
     func liveConfig() async throws -> LiveConfig {

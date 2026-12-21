@@ -44,6 +44,7 @@ struct NeptuneRemoteApp: App {
                 .environmentObject(environment.doctor)
                 .environmentObject(environment.alerts)
                 .environmentObject(environment.calibration)
+                .environmentObject(environment.leveling)
                 .environmentObject(environment.placement)
                 .environmentObject(environment.notifications)
                 .environmentObject(environment.errors)

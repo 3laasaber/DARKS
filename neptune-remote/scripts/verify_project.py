@@ -15,11 +15,14 @@ Checks:
 
 from __future__ import annotations
 
+import ast
 import pathlib
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+from server_text import signature
 
 ROOT = Path(__file__).resolve().parent.parent
 IOS = ROOT / "ios"
@@ -243,6 +246,57 @@ def parse_strings(path: Path) -> dict[str, str]:
     return result
 
 
+def server_named_keys() -> dict[str, list[str]]:
+    """Every string key the Pi can put in an answer, found in its source."""
+    app = ROOT / "raspberry-pi" / "app"
+    text = "\n".join(p.read_text("utf-8") for p in sorted(app.rglob("*.py")))
+    doctor = (app / "doctor" / "engine.py").read_text("utf-8")
+
+    def after(prefix: str) -> list[str]:
+        found = set(re.findall(rf'"{re.escape(prefix)}([a-z_.]+)"', text))
+        return sorted(name for name in found if not name.endswith("."))
+
+    checks = sorted(set(re.findall(r'\badd\("([a-z_]+)"', (app / "calibration" / "engine.py").read_text("utf-8"))))
+    # Checks that can only warn are explained under `calib.warn.` instead.
+    only_warn = {"safe_home", "cold", "unsaved"}
+    kinds = re.search(r"class FailureKind.*?(?=\n@|\nclass |\Z)", (app / "moonraker.py").read_text("utf-8"), re.S)
+    safety = (app / "safety" / "engine.py").read_text("utf-8")
+    return {
+        "calib.": after("calib."),
+        "calib.check.": [f"{c}.title" for c in checks] + [c for c in checks if c not in only_warn],
+        "conn.": sorted(set(re.findall(r'= "([a-z_]+)"', kinds.group(0)))) + after("conn."),
+        "safety.": sorted(set(re.findall(r'_add\(\s*decision,\s*"([a-z_]+)"', safety))),
+        "diagnose.": sorted(
+            set(re.findall(r'report\("([a-z_]+)"\)', (app / "connection.py").read_text("utf-8")))
+        ),
+        "calibration.reason.": sorted(
+            set(re.findall(
+                r'(?:reason=|codes\.append\()"([a-z_]+)"',
+                (app / "klipper" / "calibration_status.py").read_text("utf-8"),
+            ))
+        ),
+        "srv.": sorted({signature(sentence) for sentence in doctor_sentences(doctor)}),
+    }
+
+
+def doctor_sentences(source: str) -> set[str]:
+    """The fixed sentences the doctor can say. Ones with a number or a name in
+    them are built at run time and covered by the app's own fallback."""
+    said = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        name = getattr(node.func, "attr", "")
+        if name not in {"_card", "_finding"}:
+            continue
+        spoken = [k.value for k in node.keywords if k.arg in {"title", "cause", "recommendation", "detail"}]
+        spoken += [e for k in node.keywords if k.arg == "manual_steps" for e in getattr(k.value, "elts", [])]
+        if name == "_card":
+            spoken += node.args[3:4]
+        said |= {n.value for n in spoken if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value}
+    return said
+
+
 def check_screens_are_reachable() -> None:
     """Every screen must be constructed from somewhere other than itself.
 
@@ -394,7 +448,7 @@ def check_localization() -> None:
         "print.quality.": ["draft", "normal", "fine", "ultra"],
         "video.kind.": ["recording", "timelapse"],
         "timelapse.mode.": ["interval", "layer"],
-        "bedmesh.verdict.": ["good", "fair", "poor"],
+        "bedmesh.verdict.": ["excellent", "good", "needs_attention"],
         "diagnostics.overall.": ["ok", "warning", "error"],
         "filament.check.": ["enough", "tight", "not_enough", "no_spool"],
         "home.state.": ["off", "starting", "ready", "printing", "complete", "error"],
@@ -406,17 +460,46 @@ def check_localization() -> None:
             "accelerometer", "camera", "host", "storage",
         ],
         "workflow.": [
-            "safe_home", "z_offset", "screws_tilt", "bed_mesh",
-            "full_bed_calibration", "axis_health", "input_shaper",
-            "safe_home.description", "z_offset.description",
-            "screws_tilt.description", "bed_mesh.description",
-            "full_bed_calibration.description", "axis_health.description",
-            "input_shaper.description",
+            "safe_home", "axis_health", "input_shaper",
+            "safe_home.description", "axis_health.description", "input_shaper.description",
         ],
         "workflow.state.": [
             "idle", "running", "waiting_for_user", "done", "failed", "cancelled",
         ],
-        "screws.verdict.": ["level", "adjust", "poor", "unknown"],
+        "calib.kind.": [
+            name + suffix
+            for name in ("screws", "bed_screws", "z_offset", "mesh", "z_apply")
+            for suffix in ("", ".subtitle")
+        ],
+        "calib.prep.": [
+            f"{name}.{n}" for name in ("screws", "bed_screws", "z_offset", "mesh") for n in (1, 2, 3)
+        ],
+        "calib.busy.": [
+            "checking", "homing", "probing", "moving", "accepting", "raising", "measuring",
+            "saving", "restarting", "verifying", "finishing", "aborting",
+        ],
+        "calib.done.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply"],
+        "calib.missing.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply", "title"],
+        "calib.warn.": ["safe_home", "cold", "unsaved"],
+        "screws.measure.": ["1", "2", "3"],
+        "mesh.measure.": ["1", "2", "3"],
+        "calibration.state.": ["done", "missing", "unknown", "not_applicable"],
+        "estop.": [
+            name + suffix for name in ("sending", "stopped", "acknowledged", "failed")
+            for suffix in ("", ".message")
+        ],
+        "link.": [
+            name + suffix
+            for name in (
+                "ready", "connecting", "noNetwork", "piUnreachable", "moonrakerOffline",
+                "authenticationFailed", "klipperStarting", "klipperDisconnected",
+                "klipperShutdown", "klipperError",
+            )
+            for suffix in ("", ".hint")
+        ],
+        # Named by the Pi, so they are read out of its source: a refusal added
+        # there without words for it here fails the build.
+        **server_named_keys(),
         "screw.": [
             "left_front", "left_middle", "left_rear",
             "right_front", "right_middle", "right_rear",

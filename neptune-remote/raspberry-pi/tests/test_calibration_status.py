@@ -75,6 +75,8 @@ def test_a_hand_written_z_offset_is_not_a_calibrated_one():
     assert entry["state"] == "missing"
     assert entry["value"] == 2.0
     assert "بالإيد" in entry["detail_ar"]
+    assert entry["reason"] == "z_hand_written"
+    assert entry["values"] == {"value": "2.000"}
 
 
 def test_a_saved_z_offset_counts_and_wins_over_the_written_one():
@@ -120,6 +122,7 @@ def test_an_old_measurement_stops_counting():
     entry = item(build_status(parse_config(BASE), measurement), "screws_tilt")
     assert entry["state"] == "unknown"
     assert entry["warnings_ar"]
+    assert "screws_stale" in entry["warning_codes"]
 
 
 def test_screws_that_needed_turning_name_the_worst_one():

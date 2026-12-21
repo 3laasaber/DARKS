@@ -14,7 +14,7 @@ struct HomeView: View {
     @State private var showingMachineDetail = false
     /// The calibration wizard the card asked to open. Held here rather than in
     /// the card so the destination is declared outside the lazy stack.
-    @State private var openingWorkflow: String?
+    @State private var openingWorkflow: CalibrationSession.Kind?
 
     private var snapshot: PrinterSnapshot { printer.snapshot }
 
@@ -144,11 +144,6 @@ struct HomeView: View {
                         .font(.subheadline.weight(.medium))
                 }
                 .padding(.horizontal, 4)
-
-                EmergencyStopButton {
-                    Task { await printer.emergencyStop() }
-                }
-                .padding(.top, 4)
             }
             .padding(.horizontal)
             .padding(.bottom, 32)
@@ -166,7 +161,7 @@ struct HomeView: View {
             await calibration.loadStatus()
         }
         .navigationDestination(item: $openingWorkflow) { kind in
-            WorkflowView(kind: kind)
+            CalibrationWizardView(kind: kind)
         }
         .task {
             await printer.refreshBackendHealth()

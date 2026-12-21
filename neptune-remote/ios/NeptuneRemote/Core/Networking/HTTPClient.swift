@@ -29,6 +29,9 @@ actor HTTPClient {
         var body: Data?
         var contentType: String?
         var timeout: TimeInterval?
+        /// Whether this changes something physical. A command that gets no
+        /// answer is reported as "outcome unknown", never as a failure.
+        var isCommand = false
     }
 
     private func urlRequest(from request: Request) throws -> URLRequest {
@@ -78,7 +81,10 @@ actor HTTPClient {
             try Self.validate(data: data, response: http, url: request.url)
             return (data, http)
         } catch {
-            throw APIError.from(error, host: request.url.host ?? "")
+            let host = request.url.host ?? ""
+            throw request.isCommand
+                ? APIError.fromCommand(error, host: host)
+                : APIError.from(error, host: host)
         }
     }
 
@@ -149,6 +155,10 @@ actor HTTPClient {
     static func validate(data: Data, response: HTTPURLResponse, url: URL) throws {
         guard !(200...299).contains(response.statusCode) else { return }
 
+        // A refusal the Pi names wins over its status code: a 403 for "this
+        // phone is on a public network" is not a wrong token.
+        if let keyed = extractKeyed(from: data) { throw keyed }
+
         let message = extractMessage(from: data)
         switch response.statusCode {
         case 401, 403:
@@ -160,11 +170,49 @@ actor HTTPClient {
                 throw APIError.unsafeOperation(blockers)
             }
             throw APIError.server(status: 409, message: message)
+        case 503 where message.lowercased().contains("klippy"):
+            throw APIError.klippyDisconnected
         case 502, 503:
             throw APIError.moonraker(message)
         default:
             throw APIError.server(status: response.statusCode, message: message)
         }
+    }
+
+    /// `{"detail": {"key": "calib.not_homed", "detail": "...", "values": {}}}`
+    static func extractKeyed(from data: Data) -> APIError? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let detail = object["detail"] as? [String: Any],
+              let key = detail["key"] as? String
+        else { return nil }
+        switch key {
+        case "conn.outcome_unknown": return .outcomeUnknown
+        case "conn.klippy_disconnected": return .klippyDisconnected
+        default: break
+        }
+        let words = detail["detail"] as? String ?? detail["message"] as? String ?? ""
+        return .keyed(key: key, detail: words, values: displayValues(detail["values"]))
+    }
+
+    /// Values for `{placeholders}`. Numbers lose their trailing zeros so
+    /// "0.05" does not arrive on screen as "0.050000000000000003".
+    static func displayValues(_ raw: Any?) -> [String: String] {
+        guard let dictionary = raw as? [String: Any] else { return [:] }
+        return dictionary.compactMapValues { value in
+            if let text = value as? String { return text }
+            if let list = value as? [Any] {
+                return list.map { "\($0)" }.joined(separator: ", ")
+            }
+            if let number = value as? NSNumber { return trimmed(number.doubleValue) }
+            return nil
+        }
+    }
+
+    static func trimmed(_ value: Double) -> String {
+        var text = String(format: "%.3f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
     }
 
     static func extractMessage(from data: Data) -> String {

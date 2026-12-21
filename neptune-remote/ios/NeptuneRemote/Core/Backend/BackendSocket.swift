@@ -15,6 +15,7 @@ final class BackendSocket {
         case slice(SliceProgress)
         case system(BackendSystem)
         case printerEvent(BackendPrinterEvent)
+        case calibration(CalibrationSession)
         case connected
         case disconnected(String?)
     }
@@ -246,6 +247,8 @@ final class BackendSocket {
             if let system = decodePayload(BackendSystem.self) { onEvent?(.system(system)) }
         case "event":
             if let event = decodePayload(BackendPrinterEvent.self) { onEvent?(.printerEvent(event)) }
+        case "calibration":
+            if let session = decodePayload(CalibrationSession.self) { onEvent?(.calibration(session)) }
         default:
             break
         }
@@ -253,8 +256,8 @@ final class BackendSocket {
 
     private func scheduleReconnect() {
         guard shouldReconnect, reconnectTask == nil else { return }
-        reconnectAttempt = min(reconnectAttempt + 1, 6)
-        let delay = min(pow(2.0, Double(reconnectAttempt)), 30.0)
+        reconnectAttempt += 1
+        let delay = ReconnectBackoff.delay(attempt: reconnectAttempt)
 
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))

@@ -50,8 +50,7 @@ final class DoctorTests: XCTestCase {
     }
 
     func testEveryWorkflowHasAnIcon() {
-        for kind in ["safe_home", "z_offset", "screws_tilt", "bed_mesh",
-                     "full_bed_calibration", "axis_health", "input_shaper"] {
+        for kind in ["safe_home", "axis_health", "input_shaper"] {
             XCTAssertFalse(DoctorCatalog.icon(forWorkflow: kind).isEmpty, kind)
         }
     }
@@ -81,73 +80,6 @@ final class DoctorTests: XCTestCase {
         XCTAssertTrue(decision.allowed)
         XCTAssertTrue(decision.modified)
         XCTAssertEqual(decision.adjustments.first, "X400 clamped to 330")
-    }
-
-    // MARK: - Screws
-
-    private func screwsReport() throws -> ScrewsTiltReport {
-        let json = """
-        {"verdict": "adjust", "level": false, "summary": "2 screws need adjusting.",
-         "max_turns": 1.2, "z_spread": 0.525, "parse_failed": false,
-         "screws": [
-           {"name": "front left", "position_key": "left_front", "x": 30, "y": 30, "z": 2.1,
-            "is_base": true, "direction": "", "clock": "00:00", "turns": 0.0,
-            "signed_turns": 0.0, "adjusted": false, "severity": "ok",
-            "instruction": "Reference screw - do not turn this one."},
-           {"name": "front right", "position_key": "right_front", "x": 270, "y": 30, "z": 2.325,
-            "is_base": false, "direction": "CW", "clock": "00:21", "turns": 0.35,
-            "signed_turns": 0.35, "adjusted": true, "severity": "medium",
-            "instruction": "Turn clockwise about 0.35 of a turn (00:21)."},
-           {"name": "back right", "position_key": "right_rear", "x": 270, "y": 290, "z": 1.8,
-            "is_base": false, "direction": "CCW", "clock": "01:12", "turns": 1.2,
-            "signed_turns": -1.2, "adjusted": true, "severity": "high",
-            "instruction": "Turn counter-clockwise about 1.20 of a turn (01:12)."}
-         ]}
-        """
-        return try decoder.decode(ScrewsTiltReport.self, from: Data(json.utf8))
-    }
-
-    func testTheClockReadingSurvivesAsAFractionOfATurn() throws {
-        let report = try screwsReport()
-        let frontRight = try XCTUnwrap(report.screw(at: "right_front"))
-        XCTAssertEqual(frontRight.turns, 0.35, accuracy: 0.001)
-        XCTAssertEqual(frontRight.clock, "00:21")
-        XCTAssertTrue(frontRight.instruction.contains("0.35"))
-    }
-
-    func testArrowDirectionFollowsTheSignedTurns() throws {
-        let report = try screwsReport()
-        let clockwise = try XCTUnwrap(report.screw(at: "right_front"))
-        let counter = try XCTUnwrap(report.screw(at: "right_rear"))
-        XCTAssertTrue(clockwise.isClockwise)
-        XCTAssertGreaterThan(clockwise.arrowDegrees, 0)
-        XCTAssertFalse(counter.isClockwise)
-        XCTAssertLessThan(counter.arrowDegrees, 0)
-    }
-
-    func testTheArrowSweepIsCappedAtOneFullTurn() throws {
-        let report = try screwsReport()
-        let big = try XCTUnwrap(report.screw(at: "right_rear"))   // 1.2 turns
-        XCTAssertEqual(abs(big.arrowDegrees), 360, accuracy: 0.001)
-    }
-
-    func testTheBaseScrewIsNeverAskedToTurn() throws {
-        let report = try screwsReport()
-        let base = try XCTUnwrap(report.screw(at: "left_front"))
-        XCTAssertTrue(base.isBase)
-        XCTAssertFalse(base.adjusted)
-    }
-
-    func testMissingScrewPositionsResolveToNil() throws {
-        let report = try screwsReport()
-        // The layout has six slots; this report only filled three.
-        XCTAssertNil(report.screw(at: "left_middle"))
-    }
-
-    func testTheBedLayoutCoversAllSixNeptunePositions() {
-        let slots = Set(DoctorCatalog.bedLayout.flatMap { $0 })
-        XCTAssertEqual(slots, Set(DoctorCatalog.screwLabelKeys.keys))
-        XCTAssertEqual(slots.count, 6)
     }
 
     // MARK: - Workflows
@@ -201,7 +133,6 @@ final class DoctorTests: XCTestCase {
         """
         let run = try decoder.decode(WorkflowRun.self, from: Data(json.utf8))
         XCTAssertEqual(run.data.probeTriggered, false)
-        XCTAssertNil(run.data.screws)
     }
 
     // MARK: - G-code

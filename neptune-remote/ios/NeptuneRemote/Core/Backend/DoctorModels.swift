@@ -169,7 +169,23 @@ struct WorkflowStep: Decodable, Identifiable, Equatable, Hashable {
     let manual: Bool
     let state: String             // pending | running | done | failed | skipped | waiting_for_user
     let message: String
+    /// Names `message`, so it can be said in the app's language.
+    var messageKey: String?
     let output: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, description, commands, manual, state, message, output
+        case messageKey = "message_key"
+    }
+
+    /// The step's name in the app's language; the Pi's own if it is a step
+    /// this version has never heard of.
+    var displayTitle: String { L.optional("workflow.step.\(id)") ?? title }
+    var displayDescription: String { L.optional("workflow.step.\(id).detail") ?? "" }
+    var displayMessage: String {
+        guard let messageKey, !messageKey.isEmpty else { return message }
+        return APIError.message(key: messageKey, detail: message, values: [:])
+    }
 
     var isDone: Bool { state == "done" || state == "skipped" }
     var isFailed: Bool { state == "failed" }
@@ -231,14 +247,12 @@ struct WorkflowRun: Decodable, Equatable {
 /// The workflow's own result payload. Decoded leniently: the backend adds keys
 /// per workflow, and an unknown one must not break the whole response.
 struct WorkflowData: Decodable, Equatable {
-    var screws: ScrewsTiltReport?
     var probeTriggered: Bool?
     var acceptOutput: String?
     var meshOutput: String?
     var axisVerifyOutput: String?
 
     enum CodingKeys: String, CodingKey {
-        case screws
         case probeTriggered = "probe_triggered"
         case acceptOutput = "accept_output"
         case meshOutput = "mesh_output"
@@ -247,7 +261,6 @@ struct WorkflowData: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        screws = try container.decodeIfPresent(ScrewsTiltReport.self, forKey: .screws)
         probeTriggered = try container.decodeIfPresent(Bool.self, forKey: .probeTriggered)
         acceptOutput = try container.decodeIfPresent(String.self, forKey: .acceptOutput)
         meshOutput = try container.decodeIfPresent(String.self, forKey: .meshOutput)
@@ -297,81 +310,6 @@ struct WorkflowOption: Decodable, Identifiable, Equatable, Hashable {
         self.title = title
         self.available = available
         self.blockers = blockers
-    }
-}
-
-// MARK: - Bed screws
-
-struct ScrewAdjustment: Decodable, Identifiable, Equatable, Hashable {
-    let name: String
-    let positionKey: String
-    let x: Double
-    let y: Double
-    let z: Double
-    let isBase: Bool
-    let direction: String         // CW | CCW | ""
-    let clock: String
-    let turns: Double
-    let signedTurns: Double
-    let adjusted: Bool
-    let severity: String          // ok | medium | high
-    let instruction: String
-
-    var id: String { name }
-
-    /// Layout slot on the bed diagram; empty when Klipper used a custom label.
-    var slot: String { positionKey }
-
-    var color: Color {
-        switch severity {
-        case "high": return Theme.danger
-        case "medium": return Theme.paused
-        default: return Theme.printing
-        }
-    }
-
-    var isClockwise: Bool { direction == "CW" }
-
-    /// Rotation for the arrow, so a bigger correction sweeps further.
-    var arrowDegrees: Double {
-        min(turns, 1.0) * 360.0 * (isClockwise ? 1 : -1)
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case name, x, y, z, direction, clock, turns, adjusted, severity, instruction
-        case positionKey = "position_key"
-        case isBase = "is_base"
-        case signedTurns = "signed_turns"
-    }
-}
-
-struct ScrewsTiltReport: Decodable, Equatable {
-    let verdict: String           // level | adjust | poor | unknown
-    let level: Bool
-    let summary: String
-    let maxTurns: Double
-    let zSpread: Double
-    let screws: [ScrewAdjustment]
-    let parseFailed: Bool
-
-    var color: Color {
-        switch verdict {
-        case "level": return Theme.printing
-        case "adjust": return Theme.paused
-        case "poor": return Theme.danger
-        default: return Theme.idle
-        }
-    }
-
-    func screw(at slot: String) -> ScrewAdjustment? {
-        screws.first { $0.positionKey == slot }
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case verdict, level, summary, screws
-        case maxTurns = "max_turns"
-        case zSpread = "z_spread"
-        case parseFailed = "parse_failed"
     }
 }
 
@@ -745,10 +683,6 @@ enum DoctorCatalog {
 
     static let workflowIcons: [String: String] = [
         "safe_home": "house",
-        "z_offset": "ruler",
-        "screws_tilt": "dial.medium",
-        "bed_mesh": "grid",
-        "full_bed_calibration": "wand.and.stars",
         "axis_health": "waveform.path",
         "input_shaper": "waveform.path.ecg"
     ]
@@ -756,21 +690,4 @@ enum DoctorCatalog {
     static func icon(forWorkflow kind: String) -> String {
         workflowIcons[kind] ?? "wrench.and.screwdriver"
     }
-
-    /// The six Neptune 3 Plus bed screw positions, laid out as the bed looks
-    /// from above: rear at the top, front at the bottom.
-    static let bedLayout: [[String]] = [
-        ["left_rear", "right_rear"],
-        ["left_middle", "right_middle"],
-        ["left_front", "right_front"]
-    ]
-
-    static let screwLabelKeys: [String: String] = [
-        "left_front": "screw.left_front",
-        "left_middle": "screw.left_middle",
-        "left_rear": "screw.left_rear",
-        "right_front": "screw.right_front",
-        "right_middle": "screw.right_middle",
-        "right_rear": "screw.right_rear"
-    ]
 }

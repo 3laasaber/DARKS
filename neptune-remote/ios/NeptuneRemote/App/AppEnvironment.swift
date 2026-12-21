@@ -19,6 +19,7 @@ final class AppEnvironment: ObservableObject {
     let doctor: DoctorStore
     let alerts: AlertStore
     let calibration: CalibrationStore
+    let leveling: BedCalibrationStore
     let placement: PlacementStore
     let liveActivity: LiveActivityController
     /// Every store's failures, in one stream, so the root can show them.
@@ -51,6 +52,7 @@ final class AppEnvironment: ObservableObject {
         doctor = DoctorStore(settings: settings, printer: printer)
         alerts = AlertStore(settings: settings, printer: printer)
         calibration = CalibrationStore(settings: settings, printer: printer)
+        leveling = BedCalibrationStore(settings: settings, printer: printer)
         placement = PlacementStore(settings: settings, printer: printer)
         liveActivity = LiveActivityController()
 
@@ -80,6 +82,7 @@ final class AppEnvironment: ObservableObject {
         errors.observe(alerts.$lastError)
         errors.observe(calibration.$lastError)
         errors.observe(placement.$lastError)
+        errors.observe(leveling.$lastError)
 
         printer.onSliceProgress = { [weak self] progress in
             self?.slicing.apply(progressEvent: progress)
@@ -229,6 +232,8 @@ final class AppEnvironment: ObservableObject {
                 // Coming back to the app is exactly when a power cut that
                 // happened while it was closed needs to surface.
                 await alerts.refreshOutage()
+                // A paper test survives a locked phone; show where it is.
+                await leveling.refresh()
             }
         case .background:
             // Keep the widget snapshot fresh, then let the sockets idle out.

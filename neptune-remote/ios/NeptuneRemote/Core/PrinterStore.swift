@@ -46,33 +46,85 @@ final class PrinterStore: ObservableObject {
     /// has to correct an API key, not chase a network.
     @Published private(set) var authenticationFailed = false
 
-    /// The four states the UI distinguishes.
-    enum ConnectionPhase: Equatable {
-        case connected
-        case connecting
-        case disconnected
-        case authenticationFailed
+    /// Why the last attempt to reach Moonraker failed. Nil while it answers.
+    @Published private(set) var linkError: APIError?
 
-        var localizationKey: String {
-            switch self {
-            case .connected: return "connection.connected"
-            case .connecting: return "connection.connecting"
-            case .disconnected: return "connection.disconnected"
-            case .authenticationFailed: return "connection.auth_failed"
+    /// Which link in the chain phone -> Pi -> Moonraker -> Klipper -> board is
+    /// the broken one. Each has a different fix, so none is allowed to stand
+    /// in for another.
+    enum LinkState: String, CaseIterable, Equatable {
+        case ready
+        case connecting
+        /// This phone has no network at all.
+        case noNetwork
+        /// Nothing on the Pi answers: off, asleep, or Tailscale is down.
+        case piUnreachable
+        /// The Pi answers and Moonraker does not.
+        case moonrakerOffline
+        case authenticationFailed
+        case klipperStarting
+        case klipperDisconnected
+        case klipperShutdown
+        case klipperError
+
+        var localizationKey: String { "link.\(rawValue)" }
+        var hintKey: String { "link.\(rawValue).hint" }
+
+        /// Commands have somewhere to go.
+        var acceptsCommands: Bool { self == .ready }
+        /// Worth interrupting for, as opposed to a normal moment of waiting.
+        var isFault: Bool { ![.ready, .connecting, .klipperStarting].contains(self) }
+    }
+
+    var linkState: LinkState {
+        if settings.demoMode { return .ready }
+        return Self.linkState(
+            authenticationFailed: authenticationFailed,
+            moonrakerConnected: moonrakerConnected,
+            backendConnected: backendConnected,
+            linkError: linkError,
+            isOnline: snapshot.isOnline,
+            klippy: snapshot.klippy
+        )
+    }
+
+    /// Pure, so every combination can be tested without a network.
+    nonisolated static func linkState(
+        authenticationFailed: Bool,
+        moonrakerConnected: Bool,
+        backendConnected: Bool,
+        linkError: APIError?,
+        isOnline: Bool,
+        klippy: KlippyState
+    ) -> LinkState {
+        if authenticationFailed { return .authenticationFailed }
+        if moonrakerConnected || (linkError == nil && isOnline) {
+            switch klippy {
+            case .ready: return .ready
+            case .startup: return .klipperStarting
+            case .shutdown: return .klipperShutdown
+            case .disconnected: return .klipperDisconnected
+            case .error: return .klipperError
+            case .unknown: return .connecting
             }
         }
+        guard let linkError else { return .connecting }
+        if linkError == .offline { return .noNetwork }
+        // The Pi's own service answering proves the network and the Pi.
+        return backendConnected || !linkError.isTransportFailure ? .moonrakerOffline : .piUnreachable
     }
 
-    var connectionPhase: ConnectionPhase {
-        if settings.demoMode { return .connected }
-        if authenticationFailed { return .authenticationFailed }
-        if moonrakerConnected || backendConnected { return .connected }
-        switch moonrakerSocket.state {
-        case .connecting, .idle: return .connecting
-        case .connected: return .connected
-        case .failed: return .disconnected
-        }
-    }
+    /// The outcome of the last emergency stop, shown until dismissed.
+    @Published var emergencyStopStatus: EmergencyStopStatus?
+
+    /// Set while a calibration session owns the toolhead. Every other way of
+    /// moving it is refused until the session ends, because a stray jog in the
+    /// middle of a paper test is how a nozzle meets the bed.
+    @Published private(set) var calibrationInProgress = false
+
+    /// The address that actually answered, which is not always the typed one.
+    @Published private(set) var moonrakerBase: URL?
+
     /// What the app is waiting for right now, in the order it waits for it.
     ///
     /// Getting from "app opened" to "printer on screen" is four separate waits
@@ -169,6 +221,10 @@ final class PrinterStore: ObservableObject {
     var onSliceProgress: ((BackendSocket.SliceProgress) -> Void)?
     var onSystemUpdate: ((BackendSystem) -> Void)?
     var onSummary: ((BackendSummary) -> Void)?
+    var onCalibration: ((CalibrationSession) -> Void)?
+    /// Fires when the Pi's socket comes back, so a session that moved on while
+    /// the phone was away is re-read instead of being drawn from memory.
+    var onBackendConnected: (() -> Void)?
 
     // MARK: - Dependencies
 
@@ -222,9 +278,13 @@ final class PrinterStore: ObservableObject {
                 // A reconnect may be to a Pi that rebooted with an edited
                 // printer.cfg, so re-read rather than trusting what we had.
                 self.refreshCapabilities()
-            case .disconnected(let message):
+                // Subscribing answers nothing when Klipper is away, so ask.
+                Task { await self.refreshNow() }
+            case .disconnected(let error):
                 self.moonrakerConnected = false
-                if let message { self.appendConsole(message, kind: .error) }
+                self.linkError = error
+                if error == .unauthorized { self.authenticationFailed = true }
+                self.appendConsole(error.localizedDescription, kind: .error)
             case .status(let update):
                 self.objects.merge(update)
                 self.applyObjects()
@@ -235,9 +295,14 @@ final class PrinterStore: ObservableObject {
                 // FIRMWARE_RESTART and RESTART both land here, and both are how
                 // a printer.cfg edit takes effect.
                 self.refreshCapabilities(force: true)
-            case .klippyShutdown, .klippyDisconnected:
+            case .klippyShutdown:
                 self.snapshot.klippy = .shutdown
-                self.appendConsole(L.t("error.klipper_not_ready"), kind: .error)
+                self.appendConsole(L.t("klippy.state.shutdown"), kind: .error)
+                // For the reason, which arrives in webhooks.state_message.
+                Task { await self.refreshNow() }
+            case .klippyDisconnected:
+                self.snapshot.klippy = .disconnected
+                self.appendConsole(L.t("klippy.state.disconnected"), kind: .error)
             case .printerError(let message):
                 self.snapshot.errorMessage = message
                 self.notifications.post(event: .klipperError, body: message, settings: self.settings)
@@ -249,6 +314,7 @@ final class PrinterStore: ObservableObject {
             switch event {
             case .connected:
                 self.backendConnected = true
+                self.onBackendConnected?()
             case .disconnected:
                 self.backendConnected = false
             case .hello:
@@ -275,6 +341,8 @@ final class PrinterStore: ObservableObject {
                 self.onSystemUpdate?(system)
             case .printerEvent(let event):
                 self.handleBackendEvent(event)
+            case .calibration(let session):
+                self.onCalibration?(session)
             }
         }
     }
@@ -371,6 +439,9 @@ final class PrinterStore: ObservableObject {
         } else {
             moonrakerSocket.restart()
             backendSocket.restart()
+            // A socket that gave up on a rejected key starts again here.
+            moonrakerSocket.connect()
+            backendSocket.connect()
             Task { await refreshNow() }
         }
     }
@@ -382,8 +453,10 @@ final class PrinterStore: ObservableObject {
                 guard let self else { return }
                 // The WebSocket carries live data; this poll is the safety net
                 // for when it is down and it fills in server-level fields.
-                if !self.moonrakerConnected {
-                    await self.refreshNow()
+                // Klipper being away is the other case: Moonraker pushes no
+                // status then, so nothing would say it had come back.
+                if !self.moonrakerConnected || self.snapshot.klippy != .ready {
+                    await self.refreshNow(quietly: true)
                 }
                 // Checked on the tick, because a reading goes stale by nothing
                 // arriving - there is no event to hang it off.
@@ -405,7 +478,10 @@ final class PrinterStore: ObservableObject {
 
     // MARK: - Refresh
 
-    func refreshNow() async {
+    /// - Parameter quietly: a background poll. Its failure is a state the link
+    ///   strip already shows, not an event to raise a banner about every four
+    ///   seconds.
+    func refreshNow(quietly: Bool = false) async {
         if settings.demoMode {
             update(snapshot: demo.snapshot)
             return
@@ -413,27 +489,44 @@ final class PrinterStore: ObservableObject {
         do {
             let info = try await moonraker.serverInfo()
             serverInfo = info
+            moonrakerBase = await moonraker.baseURL
             guard info.klippyConnected else {
                 var value = PrinterSnapshot()
                 value.isOnline = true
                 value.klippy = KlippyState(raw: info.klippyState)
-                value.state = .error
+                // Not `.error`: that is print_stats saying a print failed, and
+                // it used to send "your print failed" for a restarting Klipper.
+                value.state = .unknown
                 value.errorMessage = L.t("error.klipper_not_ready")
+                linkUp()
                 update(snapshot: value)
                 return
             }
-            objects = try await moonraker.queryObjects()
+            let fresh = try await moonraker.queryObjects()
+            objects = fresh
             applyObjects()
-            lastError = nil
-            authenticationFailed = false
+            linkUp()
         } catch {
             let apiError = APIError.from(error, host: settings.host)
-            update(snapshot: .offline(error: apiError.localizedDescription))
-            lastError = apiError
+            linkError = apiError
+            if !quietly { lastError = apiError }
+            // The socket is still streaming: one failed question is not a
+            // printer that has gone away.
+            if !moonrakerConnected {
+                update(snapshot: .offline(error: apiError.localizedDescription))
+            }
             // A rejected API key is not the same as an unreachable printer, and
             // needs a different action from the user, so it is tracked apart.
             authenticationFailed = (apiError == .unauthorized)
         }
+    }
+
+    private func linkUp() {
+        linkError = nil
+        authenticationFailed = false
+        // Clears "cannot reach the printer" and nothing else: a refused
+        // command has to stay readable, whatever the next poll says.
+        if lastError?.isTransportFailure == true || lastError == .unauthorized { lastError = nil }
     }
 
     func refreshBackendHealth() async {
@@ -574,30 +667,71 @@ final class PrinterStore: ObservableObject {
 
     // MARK: - Commands
 
+    /// Sends one script, once, and waits for Klipper to finish it.
+    ///
+    /// Nothing here is ever retried or queued for later: with the printer out
+    /// of reach the command is refused, and it is gone.
+    ///
+    /// - Parameter shown: what the console shows, when the script itself is
+    ///   plumbing around one interesting line. Empty shows nothing.
     @discardableResult
-    func send(gcode: String, echo: Bool = true) async -> Bool {
+    func send(gcode: String, shown: String? = nil) async -> Bool {
         let script = gcode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !script.isEmpty else { return false }
 
-        if echo { appendConsole("> \(script)", kind: .command) }
-        settings.recordCommand(script)
+        let echo = shown ?? script
+        if !echo.isEmpty { appendConsole("> \(echo)", kind: .command) }
 
         if settings.demoMode {
-            demo.handle(gcode: script)
+            demo.handle(gcode: shown.flatMap { $0.isEmpty ? nil : $0 } ?? script)
             return true
         }
 
         do {
-            _ = try await moonraker.runGCode(script)
+            _ = try await moonraker.runGCode(script, preflight: !moonrakerConnected)
             lastError = nil
             return true
         } catch {
-            let apiError = APIError.from(error, host: settings.host)
-            appendConsole(apiError.localizedDescription, kind: .error)
-            lastError = apiError
-            Haptics.error()
+            handle(error)
             return false
         }
+    }
+
+    /// A line typed in the terminal. Goes through the same lock as the
+    /// buttons: during a calibration the terminal is one more way to move.
+    @discardableResult
+    func sendFromTerminal(_ text: String) async -> Bool {
+        settings.recordCommand(text)
+        // These two have checks a raw line would walk around.
+        let words = text.uppercased().split(whereSeparator: \.isWhitespace)
+        if words.first == "M112" {
+            await emergencyStop()
+            return true
+        }
+        guard mayMove() else { return false }
+        if words.first == "G28" {
+            return await home(axes: words.dropFirst().joined(separator: " "))
+        }
+        return await send(gcode: text)
+    }
+
+    /// Whether anything other than the calibration session may move the
+    /// machine right now. Says why when it may not.
+    private func mayMove() -> Bool {
+        guard !calibrationInProgress else {
+            refuse(.keyed(key: "calib.locked", detail: "", values: [:]))
+            return false
+        }
+        return true
+    }
+
+    private func refuse(_ error: APIError) {
+        lastError = error
+        Haptics.warning()
+    }
+
+    func setCalibrationInProgress(_ active: Bool) {
+        if calibrationInProgress != active { calibrationInProgress = active }
     }
 
     // MARK: Homing / motion
@@ -618,6 +752,7 @@ final class PrinterStore: ObservableObject {
     @discardableResult
     func jog(axis: String, distance: Double, feedrate: Double) async -> Bool {
         let key = axis.lowercased()
+        guard mayMove() else { return false }
 
         guard !capabilities.axisLimits.isEmpty else {
             // Before discovery has run there is nothing to check against.
@@ -631,7 +766,9 @@ final class PrinterStore: ObservableObject {
             Haptics.warning()
             return false
         }
-        guard capabilities.isHomed(key) || snapshot.homedAxes.isEmpty else {
+        // The live list, not the one read with printer.cfg: that copy still
+        // says "homed" after M84 or a firmware restart.
+        guard snapshot.isHomed(key) else {
             // Unhomed position is meaningless, so there is nothing to clamp
             // against; Klipper refuses the move itself.
             lastError = .unsafeOperation([L.t("control.axis_not_homed", axis.uppercased())])
@@ -656,20 +793,47 @@ final class PrinterStore: ObservableObject {
 
     private func sendJog(axis: String, distance: Double, feedrate: Double) async -> Bool {
         Haptics.impact(.light)
-        // SAVE/RESTORE rather than G91-then-G90.
+        // One script, not four requests. As four, a dropped connection between
+        // them could leave the printer in G91, or run the move without it -
+        // and "10 mm up" sent without G91 means "go to Z10".
         //
-        // Klipper keeps one G-code state for the whole machine, so the old
-        // sequence did not restore what was there - it asserted absolute
-        // positioning, whatever the previous mode had been. Restoring puts back
-        // the mode, the feedrate and the offsets exactly as they were.
-        // MOVE is not passed, so nothing moves on the way out.
-        await send(gcode: "SAVE_GCODE_STATE NAME=neptune_jog", echo: false)
-        await send(gcode: "G91", echo: false)
-        let ok = await send(
-            gcode: String(format: "G1 %@%.3f F%.0f", axis.uppercased(), distance, feedrate)
-        )
-        await send(gcode: "RESTORE_GCODE_STATE NAME=neptune_jog", echo: false)
-        return ok
+        // SAVE/RESTORE rather than G91-then-G90 puts back whatever mode,
+        // feedrate and offset were there. M400 makes Klipper answer once the
+        // move is finished, which is what keeps taps from piling up.
+        let move = String(format: "G1 %@%.3f F%.0f", axis.uppercased(), distance, feedrate)
+        return await sendWithState("neptune_jog", mode: "G91", move: move, shown: move)
+    }
+
+    /// Runs one relative move and always puts the G-code state back.
+    ///
+    /// One at a time: a tap while the last move is still running is dropped,
+    /// never queued.
+    private func sendWithState(_ name: String, mode: String, move: String, shown: String) async -> Bool {
+        await exclusively("motion") {
+            let ok = await send(
+                gcode: """
+                SAVE_GCODE_STATE NAME=\(name)
+                \(mode)
+                \(move)
+                M400
+                RESTORE_GCODE_STATE NAME=\(name)
+                """,
+                shown: shown
+            )
+            // Klipper stops at the first line it refuses, so a rejected move
+            // never reached the RESTORE. When there was no answer at all the
+            // script is still running and will reach it by itself.
+            if !ok, let error = lastError, error != .outcomeUnknown, !error.isTransportFailure {
+                await restoreState(name)
+                lastError = error
+            }
+            return ok
+        }
+    }
+
+    private func restoreState(_ name: String) async {
+        guard !settings.demoMode else { return }
+        _ = try? await moonraker.runGCode("RESTORE_GCODE_STATE NAME=\(name)")
     }
 
     /// Toolhead position for one axis, from the live `toolhead`/`gcode_move`
@@ -687,6 +851,7 @@ final class PrinterStore: ObservableObject {
     }
 
     func disableSteppers() async {
+        guard mayMove() else { return }
         await send(gcode: "M84")
     }
 
@@ -697,6 +862,7 @@ final class PrinterStore: ObservableObject {
     /// `max_extrude_only_distance` for the length, since Klipper aborts a longer
     /// extrude-only move outright.
     func extrude(length: Double, speedMMPerSecond: Double) async -> Bool {
+        guard mayMove() else { return false }
         let extruder = capabilities.primaryExtruder
         let minimum = extruder?.minExtrudeTemp ?? settings.minExtrusionTemp
 
@@ -713,16 +879,10 @@ final class PrinterStore: ObservableObject {
         }
 
         Haptics.impact(.light)
-        // M83 used to be left switched on afterwards: every later extrusion in
-        // the session - a macro, a terminal command - then meant something
-        // different from what its author wrote.
-        await send(gcode: "SAVE_GCODE_STATE NAME=neptune_extrude", echo: false)
-        await send(gcode: "M83", echo: false)
-        let ok = await send(
-            gcode: String(format: "G1 E%.2f F%.0f", requested, speedMMPerSecond * 60)
-        )
-        await send(gcode: "RESTORE_GCODE_STATE NAME=neptune_extrude", echo: false)
-        return ok
+        // Same shape as a jog, and for the same reason: M83 used to be left
+        // switched on whenever a request in the middle was lost.
+        let move = String(format: "G1 E%.2f F%.0f", requested, speedMMPerSecond * 60)
+        return await sendWithState("neptune_extrude", mode: "M83", move: move, shown: move)
     }
 
     // MARK: - Fans
@@ -894,6 +1054,7 @@ final class PrinterStore: ObservableObject {
     /// `[gcode_macro ...]` in the user's own config.
     @discardableResult
     func runMacro(_ macro: PrinterCapabilities.MacroSpec, arguments: String = "") async -> Bool {
+        guard mayMove() else { return false }
         let trimmed = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
         let command = trimmed.isEmpty ? macro.name : "\(macro.name) \(trimmed)"
         Haptics.impact(.medium)
@@ -994,6 +1155,7 @@ final class PrinterStore: ObservableObject {
         // Keyed by file: two taps on Print are one print, but starting a
         // different file while the first request is still in flight is a
         // different intent and is left alone.
+        guard mayMove() else { return false }
         let key = "print:\(filename)"
         guard !inFlight.contains(key) else { return false }
         inFlight.insert(key)
@@ -1114,11 +1276,55 @@ final class PrinterStore: ObservableObject {
         }
     }
 
+    /// Stops the printer now, and reports only what was proved.
+    ///
+    /// Sent down both roads at once - straight to Moonraker, and through the
+    /// Pi's own service - because the moment it matters is the moment one of
+    /// them may be the broken part. A second emergency stop costs nothing.
+    ///
+    /// Not guarded by anything: not by a calibration, not by `once`.
     func emergencyStop() async {
         Haptics.error()
-        if settings.demoMode { demo.emergencyStop(); return }
-        await run { try await self.moonraker.emergencyStop() }
-        appendConsole(L.t("action.emergency_stop_sent"), kind: .error)
+        if settings.demoMode {
+            demo.emergencyStop()
+            emergencyStopStatus = .stopped
+            return
+        }
+        emergencyStopStatus = .sending
+        let moonraker = moonraker, backend = backend
+        var best = EmergencyStopStatus.failed(nil)
+        await withTaskGroup(of: EmergencyStopStatus.self) { group in
+            group.addTask { await Self.directStop(moonraker) }
+            group.addTask { await Self.relayedStop(backend) }
+            for await result in group {
+                best = EmergencyStopStatus.stronger(best, result)
+                if best == .stopped {
+                    group.cancelAll()
+                    break
+                }
+            }
+        }
+        emergencyStopStatus = best
+        appendConsole(L.t(best.titleKey), kind: .error)
+        if case .failed = best { Haptics.error() }
+        await refreshNow(quietly: true)
+    }
+
+    private nonisolated static func directStop(_ client: MoonrakerClient) async -> EmergencyStopStatus {
+        do {
+            try await client.emergencyStop()
+            return await client.confirmShutdown() == true ? .stopped : .acknowledged
+        } catch {
+            return .failed(APIError.from(error))
+        }
+    }
+
+    private nonisolated static func relayedStop(_ client: BackendClient) async -> EmergencyStopStatus {
+        do {
+            return try await client.emergencyStop().status
+        } catch {
+            return .failed(APIError.from(error))
+        }
     }
 
     func restartFirmware() async {
@@ -1181,6 +1387,18 @@ final class PrinterStore: ObservableObject {
         defer { inFlight.remove(key) }
         await operation()
         return true
+    }
+
+    /// `once`, for something that answers.
+    private func exclusively(_ key: String, _ operation: () async -> Bool) async -> Bool {
+        guard !inFlight.contains(key) else { return false }
+        inFlight.insert(key)
+        beginBusy()
+        defer {
+            inFlight.remove(key)
+            endBusy()
+        }
+        return await operation()
     }
 
     private func handle(_ error: Error) {
@@ -1372,11 +1590,53 @@ final class PrinterStore: ObservableObject {
             return false
         }
 
-        let ok = await sendHome(axes)
-        // Homing changes homed_axes, and that is what the condition list keys
-        // off, so pull a fresh reading rather than waiting for the next poll.
-        if ok { await refreshNow() }
-        return ok
+        guard mayMove() else { return false }
+
+        let wanted = Self.requestedAxes(axes)
+        return await exclusively("motion") {
+            if wanted.contains("z"), !(await probeIsOpen()) { return false }
+            guard await sendHome(axes) else { return false }
+            // "ok" only means the script ended. What proves homing is Klipper
+            // listing the axis as homed.
+            await refreshNow()
+            let missing = wanted.filter { !snapshot.isHomed($0) }
+            guard missing.isEmpty else {
+                refuse(.keyed(
+                    key: "calib.homing_incomplete",
+                    detail: missing.joined(separator: " ").uppercased(), values: [:]
+                ))
+                return false
+            }
+            return true
+        }
+    }
+
+    nonisolated static func requestedAxes(_ axes: String) -> [String] {
+        let named = ["x", "y", "z"].filter { axes.lowercased().contains($0) }
+        return named.isEmpty ? ["x", "y", "z"] : named
+    }
+
+    /// Reads the probe before anything drives the nozzle towards it.
+    ///
+    /// A probe that already says "triggered" makes Klipper stop looking for
+    /// the bed, or never find it. A probe nobody could read is treated the
+    /// same way: not knowing is not permission.
+    private func probeIsOpen() async -> Bool {
+        guard capabilities.discoveredAt != nil else {
+            refuse(.keyed(key: "calib.limits_unknown", detail: "", values: [:]))
+            return false
+        }
+        guard let probe = capabilities.probe else { return true }  // Z homes on a switch
+        do {
+            switch try await moonraker.readProbe(object: "probe") {
+            case .some(false): return true
+            case .some(true): refuse(.keyed(key: "calib.probe_triggered", detail: probe.kind, values: [:]))
+            case .none: refuse(.keyed(key: "calib.probe_unreadable", detail: probe.kind, values: [:]))
+            }
+        } catch {
+            handle(error)
+        }
+        return false
     }
 
     /// Tells Klipper where the toolhead is, without homing it.
@@ -1408,6 +1668,7 @@ final class PrinterStore: ObservableObject {
             Haptics.warning()
             return false
         }
+        guard mayMove() else { return false }
 
         var parts: [String] = ["SET_KINEMATIC_POSITION"]
         if let x { parts.append(String(format: "X=%.3f", x)) }
@@ -1527,6 +1788,9 @@ final class PrinterStore: ObservableObject {
         var backendWebSocketURL: String?
         var usingDirectMoonrakerPort = false
         var atsSummary: String = ""
+        /// The Pi's own walk down its side of the chain. Nil when the Pi's
+        /// service did not answer, or is older than this check.
+        var piLink: ConnectionReport?
 
         /// One-line verdict for the Klipper row, as a localisation key.
         ///
@@ -1614,10 +1878,14 @@ final class PrinterStore: ObservableObject {
             }
         }
 
+        if result.backendReachable == true {
+            result.piLink = try? await backend.connectionReport()
+        }
+
         // 5. The two WebSockets, each reported on its own.
         result.moonrakerWebSocketConnected = moonrakerConnected
-        if !moonrakerConnected, case .failed(let message) = moonrakerSocket.state {
-            result.moonrakerWebSocketError = .unknown(message)
+        if !moonrakerConnected, case .failed(let error) = moonrakerSocket.state {
+            result.moonrakerWebSocketError = error
         }
 
         result.backendWebSocketConnected = backendSocket.isConnected
@@ -1660,9 +1928,7 @@ final class PrinterStore: ObservableObject {
     #endif
 
     func thumbnailURL(for relativePath: String) -> URL? {
-        guard let base = settings.connection.moonrakerBaseURL else { return nil }
-        let encoded = relativePath
-            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? relativePath
-        return URL(string: "\(base.absoluteString)/server/files/gcodes/\(encoded)")
+        guard let base = moonrakerBase ?? settings.connection.moonrakerBaseURL else { return nil }
+        return MoonrakerClient.thumbnailURL(for: relativePath, base: base)
     }
 }

@@ -205,28 +205,22 @@ final class CalibrationStore: ObservableObject {
 
     func clearFirstLayer() { firstLayer = nil }
 
-    static let demoStatus = CalibrationStatus(
-        items: [
-            CalibrationItem(
-                id: "screws_tilt", state: "unknown", ok: false,
-                title: "استواء السرير من المسامير",
-                detail: "لسه ماتقاسش من التطبيق."
-            ),
-            CalibrationItem(
-                id: "z_offset", state: "done", ok: true,
-                title: "مسافة الفوهة عن السرير (Z offset)",
-                detail: "معايَرة ومحفوظة: 1.802 مم.", value: 1.802
-            ),
-            CalibrationItem(
-                id: "bed_mesh", state: "done", ok: true,
-                title: "خريطة السرير (Bed mesh)",
-                detail: "محفوظة: default."
-            )
-        ],
-        allDone: false,
-        nextID: "screws_tilt",
-        nextTitle: "استواء السرير من المسامير"
-    )
+    static var demoStatus: CalibrationStatus {
+        func item(_ id: String, _ state: String, _ reason: String, _ values: [String: ConfigValue] = [:]) -> CalibrationItem {
+            var item = CalibrationItem(id: id, state: state, ok: state == "done", title: "", detail: "")
+            item.reason = reason
+            item.values = values
+            return item
+        }
+        return CalibrationStatus(
+            items: [
+                item("screws_tilt", "unknown", "screws_never"),
+                item("z_offset", "done", "z_saved", ["value": .string("1.425")]),
+                item("bed_mesh", "done", "mesh_saved", ["profiles": .string("default, petg")]),
+            ],
+            allDone: false, nextID: "screws_tilt", nextTitle: ""
+        )
+    }
 }
 
 // MARK: - Demo data

@@ -78,7 +78,7 @@ struct FixMyPrinterView: View {
                         .foregroundStyle(doctor.diagnosis?.color ?? Theme.idle)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(doctor.headline)
+                    Text(ServerText.localized(doctor.headline))
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                     if let checked = doctor.lastDiagnosedAt {
@@ -130,7 +130,7 @@ struct FixMyPrinterView: View {
                     .foregroundStyle(finding.color)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(finding.title)
+                    Text(ServerText.localized(finding.title))
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
@@ -145,10 +145,10 @@ struct FixMyPrinterView: View {
             }
 
             if !finding.cause.isEmpty {
-                labelled("doctor.likely_cause", finding.cause)
+                labelled("doctor.likely_cause", ServerText.localized(finding.cause))
             }
             if !finding.recommendation.isEmpty {
-                labelled("doctor.recommendation", finding.recommendation)
+                labelled("doctor.recommendation", ServerText.localized(finding.recommendation))
             }
 
             if !finding.manualSteps.isEmpty {
@@ -166,7 +166,7 @@ struct FixMyPrinterView: View {
                                 Text("\(index + 1).")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
-                                Text(step)
+                                Text(ServerText.localized(step))
                                     .font(.caption)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -180,7 +180,7 @@ struct FixMyPrinterView: View {
             }
 
             if let fix = finding.autoFix {
-                fixButton(fix, label: finding.autoFixLabel)
+                fixButton(fix)
             }
         }
         .card(tint: finding.color)
@@ -199,28 +199,28 @@ struct FixMyPrinterView: View {
     }
 
     @ViewBuilder
-    private func fixButton(_ fix: String, label: String) -> some View {
+    private func fixButton(_ fix: String) -> some View {
         switch fix {
         case "firmware_restart":
             Button {
                 Task { await printer.restartFirmware() }
             } label: {
-                fixLabel(label.isEmpty ? L.t("doctor.fix.restart_firmware") : label, icon: "arrow.clockwise")
+                fixLabel(L.t("doctor.fix.restart_firmware"), icon: "arrow.clockwise")
             }
             .buttonStyle(.plain)
 
         case "safe_home":
-            workflowButton("safe_home", label: label, icon: "house")
+            workflowButton("safe_home", icon: "house")
         case "z_offset_wizard":
-            workflowButton("z_offset", label: label, icon: "ruler")
+            calibrationLink(.zOffset)
         case "bed_mesh_wizard":
-            workflowButton("bed_mesh", label: label, icon: "grid")
+            calibrationLink(.mesh)
 
         case "config_diff":
             NavigationLink {
                 ConfigVersionsView()
             } label: {
-                fixLabel(label.isEmpty ? L.t("config.versions.title") : label, icon: "doc.text.magnifyingglass")
+                fixLabel(L.t("config.versions.title"), icon: "doc.text.magnifyingglass")
             }
             .buttonStyle(.plain)
 
@@ -229,7 +229,16 @@ struct FixMyPrinterView: View {
         }
     }
 
-    private func workflowButton(_ kind: String, label: String, icon: String) -> some View {
+    private func calibrationLink(_ kind: CalibrationSession.Kind) -> some View {
+        NavigationLink {
+            CalibrationWizardView(kind: kind)
+        } label: {
+            fixLabel(L.t(kind.titleKey), icon: kind.icon)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func workflowButton(_ kind: String, icon: String) -> some View {
         Button {
             Task {
                 if await doctor.startWorkflow(kind) {
@@ -237,7 +246,7 @@ struct FixMyPrinterView: View {
                 }
             }
         } label: {
-            fixLabel(label.isEmpty ? L.t("workflow.\(kind)") : label, icon: icon)
+            fixLabel(L.t("workflow.\(kind)"), icon: icon)
         }
         .buttonStyle(.plain)
     }

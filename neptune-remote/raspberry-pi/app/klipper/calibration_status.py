@@ -46,9 +46,14 @@ class CalibrationItem:
     state: str
     title_ar: str
     detail_ar: str
+    #: Names `detail_ar`, so the app can say the same thing in English.
+    reason: str = ""
     #: What is wrong beyond the headline - a saved mesh nothing loads, a value
     #: that came from the factory rather than from a measurement.
     warnings_ar: List[str] = field(default_factory=list)
+    warning_codes: List[str] = field(default_factory=list)
+    #: Fills the placeholders in the app's own wording of the above.
+    values: Dict[str, Any] = field(default_factory=dict)
     #: The measured value, when there is one worth showing.
     value: Optional[float] = None
     measured_at: Optional[float] = None
@@ -65,6 +70,9 @@ class CalibrationItem:
             "title_ar": self.title_ar,
             "detail_ar": self.detail_ar,
             "warnings_ar": self.warnings_ar,
+            "reason": self.reason,
+            "warning_codes": self.warning_codes,
+            "values": self.values,
             "value": self.value,
             "measured_at": self.measured_at,
         }
@@ -77,6 +85,7 @@ def _z_offset_item(config: ParsedConfig) -> CalibrationItem:
             state="not_applicable",
             title_ar="مسافة الفوهة عن السرير (Z offset)",
             detail_ar="الطابعة دي مفيهاش بروب، فالـ Z بيتظبط من المسمار الميكانيكي.",
+            reason="z_no_probe",
         )
 
     saved = config.saved_probe_z_offset
@@ -88,6 +97,8 @@ def _z_offset_item(config: ParsedConfig) -> CalibrationItem:
             state="done",
             title_ar="مسافة الفوهة عن السرير (Z offset)",
             detail_ar=f"معايَرة ومحفوظة: {saved:.3f} مم.",
+            reason="z_saved",
+            values={"value": f"{saved:.3f}"},
             value=saved,
         )
 
@@ -103,6 +114,8 @@ def _z_offset_item(config: ParsedConfig) -> CalibrationItem:
                 f"مش ناتجة عن معايرة. دي رقم افتراضي بيتقاس منه، والطبقة الأولى "
                 f"بتطلع غلط لحد ما تعايره فعلاً."
             ),
+            reason="z_hand_written",
+            values={"value": f"{written:.3f}"},
             value=written,
         )
 
@@ -111,6 +124,7 @@ def _z_offset_item(config: ParsedConfig) -> CalibrationItem:
         state="missing",
         title_ar="مسافة الفوهة عن السرير (Z offset)",
         detail_ar="مفيش z_offset في الملف خالص. الطابعة مش عارفة الفوهة بعيدة قد إيه عن السرير.",
+        reason="z_missing",
     )
 
 
@@ -123,6 +137,7 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
             state="not_applicable",
             title_ar=title,
             detail_ar="مفيش قسم [screws_tilt_adjust] في الملف، فمفيش قياس أوتوماتيك للمسامير.",
+            reason="screws_no_section",
         )
 
     if not last:
@@ -136,6 +151,7 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
                 "لسه ماتقاسش من التطبيق. الملف مش بيسجّل حالة المسامير، "
                 "فالطريقة الوحيدة إنك تقيس."
             ),
+            reason="screws_never",
         )
 
     measured_at = last.get("measured_at")
@@ -145,8 +161,12 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
     stale = age is not None and age > SCREWS_STALE_SECONDS
 
     warnings: List[str] = []
+    codes: List[str] = []
+    values: Dict[str, Any] = {}
     if stale:
         days = int(age / 86400)
+        codes.append("screws_stale")
+        values["days"] = days
         warnings.append(f"آخر قياس بقاله {days} يوم. السرير بيتحرك، يستحسن تقيس تاني.")
 
     if level:
@@ -156,6 +176,9 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
             title_ar=title,
             detail_ar="آخر قياس طلع السرير مستوي في حدود السماحية.",
             warnings_ar=warnings,
+            reason="screws_level",
+            warning_codes=codes,
+            values=values,
             measured_at=measured_at,
         )
 
@@ -168,6 +191,9 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
             f"الميش مش بيعوّض سرير مايل، فده أول حاجة تتظبط."
         ),
         warnings_ar=warnings,
+        reason="screws_uneven",
+        warning_codes=codes,
+        values=values,
         measured_at=measured_at,
     )
 
@@ -181,6 +207,7 @@ def _mesh_item(config: ParsedConfig) -> CalibrationItem:
             state="not_applicable",
             title_ar=title,
             detail_ar="مفيش قسم [bed_mesh] في الملف.",
+            reason="mesh_no_section",
         )
 
     profiles = config.saved_mesh_profiles
@@ -190,13 +217,16 @@ def _mesh_item(config: ParsedConfig) -> CalibrationItem:
             state="missing",
             title_ar=title,
             detail_ar="مفيش خريطة محفوظة. السرير مش مستوي تمامًا في أي طابعة، والميش هو اللي بيعوّض الباقي.",
+            reason="mesh_missing",
         )
 
     warnings: List[str] = []
+    codes: List[str] = []
     # A saved mesh that nothing loads is not applied to a single print. This is
     # the quietest failure in the whole bed story: everything looks calibrated
     # and none of it reaches the nozzle.
     if not _print_start_loads_mesh(config):
+        codes.append("mesh_not_loaded")
         warnings.append(
             "الخريطة محفوظة بس مفيش حاجة بتحمّلها. من غير BED_MESH_PROFILE LOAD "
             "في PRINT_START، الميش اللي عايرته مش بيتطبق على أي طبعة."
@@ -208,6 +238,9 @@ def _mesh_item(config: ParsedConfig) -> CalibrationItem:
         title_ar=title,
         detail_ar="محفوظة: " + "، ".join(profiles) + ".",
         warnings_ar=warnings,
+        reason="mesh_saved",
+        warning_codes=codes,
+        values={"profiles": ", ".join(profiles)},
     )
 
 

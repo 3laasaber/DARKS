@@ -135,8 +135,10 @@ async def test_a_workflow_runs_step_by_step(ready_context):
     assert workflow.progress == 1.0
 
 
-@pytest.mark.parametrize("reading,word", [(True, "triggered"), (None, "could not read")])
-async def test_a_bad_probe_reading_stops_before_anything_moves(ready_context, reading, word):
+@pytest.mark.parametrize("reading,word,key", [
+    (True, "triggered", "calib.probe_triggered"),
+    (None, "could not read", "calib.probe_unreadable")])
+async def test_a_bad_probe_reading_stops_before_anything_moves(ready_context, reading, word, key):
     """The reading used to be thrown away and force=True went on to home."""
     ready_context.probe_triggered = reading
     runner, moonraker = make_runner(ready_context)
@@ -144,6 +146,8 @@ async def test_a_bad_probe_reading_stops_before_anything_moves(ready_context, re
     workflow = await runner.advance(force=True)
     assert workflow.state is WorkflowState.FAILED
     assert word in workflow.message.lower()
+    # The app translates the key; the English above is only its fallback.
+    assert workflow.steps[0].as_dict()["message_key"] == key
     assert moved(moonraker) == []
 
     again = await runner.advance(force=True)

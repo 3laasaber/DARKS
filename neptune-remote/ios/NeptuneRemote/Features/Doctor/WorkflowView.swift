@@ -3,19 +3,13 @@ import SwiftUI
 /// Drives any guided calibration workflow: the step list, the running step, and
 /// whatever that step needs from the person.
 ///
-/// The app never asks you to remember G28, PROBE_CALIBRATE, TESTZ,
-/// SCREWS_TILT_CALCULATE, BED_MESH_CALIBRATE or SAVE_CONFIG - the workflow
-/// issues them, and each one goes through the backend's safety engine.
+/// Homing, axis checks and input shaping. The bed calibrations have their own
+/// screens: see `CalibrationWizardView`.
 struct WorkflowView: View {
     let kind: String
 
     @EnvironmentObject private var doctor: DoctorStore
     @EnvironmentObject private var printer: PrinterStore
-    /// So the home screen's calibration card reflects what just happened. A
-    /// SAVE_CONFIG at the end of a wizard rewrites printer.cfg, and the card is
-    /// read from printer.cfg - without this it keeps saying "not calibrated"
-    /// after you have just calibrated it.
-    @EnvironmentObject private var calibration: CalibrationStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingCancelConfirm = false
@@ -35,10 +29,6 @@ struct WorkflowView: View {
                 if let run {
                     statusCard(run)
                     activeStepCard(run)
-                    if let screws = run.data.screws {
-                        BedScrewDiagram(report: screws)
-                        screwList(screws)
-                    }
                     stepList(run)
                 } else {
                     ProgressView().padding(.vertical, 60)
@@ -47,10 +37,7 @@ struct WorkflowView: View {
             .padding(Theme.spacing)
         }
         .background(Theme.pageFill)
-        .onChange(of: run?.finished ?? false) { _, finished in
-            if finished { Task { await calibration.loadStatus() } }
-        }
-        .navigationTitle(run?.title ?? L.t("workflow.\(kind)"))
+        .navigationTitle(L.t("workflow.\(run?.kind ?? kind)"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -61,14 +48,6 @@ struct WorkflowView: View {
                 }
                 .disabled(run?.finished ?? true)
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            EmergencyStopButton {
-                Task { await printer.emergencyStop() }
-            }
-            .padding(.horizontal, Theme.spacing)
-            .padding(.bottom, 8)
-            .background(.ultraThinMaterial)
         }
         .confirmationDialog(
             L.t("workflow.cancel.confirm"),
@@ -101,8 +80,8 @@ struct WorkflowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(localized: "workflow.state.\(run.state)")
                         .font(.subheadline.weight(.semibold))
-                    if !run.message.isEmpty {
-                        Text(run.message)
+                    if let step = run.activeStep, !run.finished {
+                        Text(step.displayTitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -124,23 +103,18 @@ struct WorkflowView: View {
         } else if let step = run.activeStep {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(step.title)
+                    Text(step.displayTitle)
                         .font(.headline)
-                    if !step.description.isEmpty {
-                        Text(step.description)
+                    if !step.displayDescription.isEmpty {
+                        Text(step.displayDescription)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                // The Z Offset wizard's adjust step gets its own controls.
-                if step.id == "adjust" || step.id == "z_adjust" {
-                    ZOffsetControls()
-                }
-
                 if !step.message.isEmpty {
-                    Text(step.message)
+                    Text(step.displayMessage)
                         .font(.caption)
                         .foregroundStyle(step.isFailed ? Theme.danger : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -175,19 +149,6 @@ struct WorkflowView: View {
                     primaryLabel(L.t("workflow.done_continue"), tint: Theme.printing)
                 }
                 .buttonStyle(.plain)
-
-                // Measure-and-turn loops back rather than moving on.
-                if step.id == "adjust" || step.id == "screws_adjust" {
-                    Button {
-                        Task {
-                            await doctor.goToStep(run.kind == "full_bed_calibration" ? "screws" : "measure")
-                            await doctor.advance(force: true)
-                        }
-                    } label: {
-                        secondaryLabel(L.t("workflow.measure_again"), icon: "arrow.clockwise")
-                    }
-                    .buttonStyle(.plain)
-                }
             }
         } else if run.needsUser {
             // A warning the person must acknowledge before it runs.
@@ -237,8 +198,8 @@ struct WorkflowView: View {
                 .foregroundStyle(run.color)
             Text(localized: run.failed ? "workflow.failed" : "workflow.complete")
                 .font(.headline)
-            if !run.message.isEmpty {
-                Text(run.message)
+            if run.failed, let step = run.activeStep, !step.message.isEmpty {
+                Text(step.displayMessage)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -273,43 +234,7 @@ struct WorkflowView: View {
             .background(Theme.pageFill, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
     }
 
-    // MARK: - Screw list and step list
-
-    private func screwList(_ report: ScrewsTiltReport) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("screws.adjustments", systemImage: "dial.medium")
-            ForEach(report.screws) { screw in
-                HStack(spacing: 10) {
-                    Image(systemName: screw.isBase ? "target" : (screw.isClockwise ? "arrow.clockwise" : "arrow.counterclockwise"))
-                        .foregroundStyle(screw.color)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(screwName(screw))
-                            .font(.subheadline.weight(.medium))
-                        Text(screw.instruction)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    if !screw.isBase, screw.adjusted {
-                        Text(screw.clock)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .card()
-    }
-
-    private func screwName(_ screw: ScrewAdjustment) -> String {
-        if let key = DoctorCatalog.screwLabelKeys[screw.positionKey] {
-            return L.t(key)
-        }
-        return screw.name
-    }
+    // MARK: - Step list
 
     private func stepList(_ run: WorkflowRun) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -321,7 +246,7 @@ struct WorkflowView: View {
                         .foregroundStyle(step.color)
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(step.title)
+                        Text(step.displayTitle)
                             .font(.subheadline)
                             .foregroundStyle(index == run.current ? .primary : .secondary)
                         if !step.commands.isEmpty {
@@ -337,182 +262,5 @@ struct WorkflowView: View {
             }
         }
         .card()
-    }
-}
-
-// MARK: - Z offset stepping
-
-/// The nudge buttons for PROBE_CALIBRATE.
-///
-/// Three different numbers get confused constantly, so they are labelled
-/// separately and never mixed: the live Z coordinate, the temporary TESTZ
-/// nudges, and the probe z_offset Klipper calculates at the end.
-struct ZOffsetControls: View {
-    @EnvironmentObject private var doctor: DoctorStore
-    @EnvironmentObject private var printer: PrinterStore
-
-    @State private var applied: Double = 0
-
-    private let coarse: [Double] = [-1.0, -0.5, -0.1]
-    private let fine: [Double] = [-0.05, -0.01]
-    private let up: [Double] = [0.01, 0.05, 0.1]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            explanation
-
-            VStack(spacing: 10) {
-                row(coarse + fine, tint: Theme.danger)
-                row(up, tint: Theme.printing)
-            }
-
-            HStack {
-                Text(localized: "zoffset.applied")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(String(format: "%+.3f mm", applied))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-            }
-
-            InfoRow(
-                titleKey: "zoffset.current_z",
-                value: Format.millimetres(printer.snapshot.z, decimals: 3)
-            )
-        }
-    }
-
-    private var explanation: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(localized: "zoffset.paper_instruction")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(localized: "zoffset.sign_note")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func row(_ steps: [Double], tint: Color) -> some View {
-        HStack(spacing: 8) {
-            ForEach(steps, id: \.self) { step in
-                Button {
-                    Task {
-                        if await doctor.stepZ(step) != nil {
-                            applied += step
-                        }
-                    }
-                } label: {
-                    Text(String(format: "%+g", step))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-                        .foregroundStyle(tint)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-// MARK: - Bed screw diagram
-
-/// The bed seen from above, with an arrow on each screw.
-struct BedScrewDiagram: View {
-    let report: ScrewsTiltReport
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SectionHeader("screws.diagram", systemImage: "square.dashed")
-                Spacer()
-                StatusPill(
-                    text: L.t("screws.verdict.\(report.verdict)"),
-                    color: report.color,
-                    systemImage: report.level ? "checkmark" : "dial.medium"
-                )
-            }
-
-            Text(localized: "screws.rear")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-
-            VStack(spacing: 10) {
-                ForEach(DoctorCatalog.bedLayout, id: \.self) { row in
-                    HStack(spacing: 10) {
-                        ForEach(row, id: \.self) { slot in
-                            screwCell(slot)
-                        }
-                    }
-                }
-            }
-            .padding(12)
-            .background(Theme.pageFill, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-
-            Text(localized: "screws.front")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-
-            Text(report.summary)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .card()
-    }
-
-    @ViewBuilder
-    private func screwCell(_ slot: String) -> some View {
-        let screw = report.screw(at: slot)
-        VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .fill((screw?.color ?? Theme.idle).opacity(0.16))
-                Circle()
-                    .strokeBorder((screw?.color ?? Theme.idle).opacity(0.5), lineWidth: 1.5)
-
-                if let screw {
-                    if screw.isBase {
-                        Image(systemName: "target")
-                            .font(.title3)
-                            .foregroundStyle(screw.color)
-                    } else if screw.adjusted {
-                        Image(systemName: screw.isClockwise ? "arrow.clockwise" : "arrow.counterclockwise")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(screw.color)
-                    } else {
-                        Image(systemName: "checkmark")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(Theme.printing)
-                    }
-                } else {
-                    Image(systemName: "questionmark")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(height: 62)
-
-            Text(L.t(DoctorCatalog.screwLabelKeys[slot] ?? ""))
-                .font(.system(size: 10, weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-
-            if let screw, !screw.isBase, screw.adjusted {
-                Text(String(format: "%.2f", screw.turns))
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(screw.color)
-            } else {
-                Text(screw?.isBase == true ? L.t("screws.base") : "—")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 }

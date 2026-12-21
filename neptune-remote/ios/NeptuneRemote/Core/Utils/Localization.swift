@@ -90,6 +90,13 @@ enum L {
         return String(format: format, locale: Locale.current, arguments: arguments)
     }
 
+    /// The string if there is one, nil if the key is unknown - for text named
+    /// by a server that may be newer than this app.
+    static func optional(_ key: String) -> String? {
+        let value = LocalizationManager.shared.string(key)
+        return value == key ? nil : value
+    }
+
     /// Whether the UI is currently Arabic.
     ///
     /// Used only for text the *backend* sends pre-translated - outage advice,

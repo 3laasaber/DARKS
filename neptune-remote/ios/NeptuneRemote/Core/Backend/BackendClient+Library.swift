@@ -657,10 +657,6 @@ extension BackendClient {
         try await decode([TroubleshootingTopic].self, path: "support/topics")
     }
 
-    func bedMesh() async throws -> BedMeshReport {
-        try await decode(BedMeshReport.self, path: "printer/bed-mesh", timeout: 25)
-    }
-
     func backups() async throws -> [BackupInfo] {
         try await decode([BackupInfo].self, path: "backups", timeout: 25)
     }

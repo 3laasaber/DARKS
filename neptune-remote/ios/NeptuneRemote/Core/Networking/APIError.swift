@@ -17,6 +17,15 @@ enum APIError: LocalizedError, Equatable {
     case decoding(String)
     case moonraker(String)
     case unsafeOperation([String])
+    /// A command left the phone and no answer came back. It may be running
+    /// right now, so this is neither a success nor a failure - and it must
+    /// never be "retried", because that would move the printer twice.
+    case outcomeUnknown
+    /// Moonraker answered; Klipper's process is not attached to it.
+    case klippyDisconnected
+    /// A refusal the Pi names by key, so it reads in the app's own language.
+    /// `detail` is Klipper's or Moonraker's exact wording, when there is any.
+    case keyed(key: String, detail: String, values: [String: String])
     case cancelled
     case unknown(String)
 
@@ -46,11 +55,47 @@ enum APIError: LocalizedError, Equatable {
             return message.isEmpty ? L.t("error.moonraker") : message
         case .unsafeOperation(let blockers):
             return blockers.joined(separator: "\n")
+        case .outcomeUnknown:
+            return L.t("conn.outcome_unknown")
+        case .klippyDisconnected:
+            return L.t("conn.klippy_disconnected")
+        case .keyed(let key, let detail, let values):
+            return Self.message(key: key, detail: detail, values: values)
         case .cancelled:
             return L.t("error.cancelled")
         case .unknown(let message):
             return message.isEmpty ? L.t("error.unknown") : message
         }
+    }
+
+    /// The sentence for a keyed refusal, with `{name}` placeholders filled in.
+    ///
+    /// A key this build has never heard of falls back to what the Pi said
+    /// rather than showing the raw key: an older app talking to a newer Pi
+    /// must still be able to tell the user why something was refused.
+    static func message(key: String, detail: String, values: [String: String]) -> String {
+        let template = L.t(key)
+        guard template != key else {
+            return detail.isEmpty ? L.t("error.unknown") : detail
+        }
+        var text = template
+        for (name, value) in values {
+            text = text.replacingOccurrences(of: "{\(name)}", with: value)
+        }
+        return text
+    }
+
+    /// Klipper's own words, for the "technical details" line under a message
+    /// that is already in the user's language.
+    var technicalDetail: String? {
+        if case .keyed(let key, let detail, _) = self, !detail.isEmpty, L.t(key) != key { return detail }
+        return nil
+    }
+
+    /// The key behind a keyed refusal, for callers that react to one.
+    var refusalKey: String? {
+        if case .keyed(let key, _, _) = self { return key }
+        return nil
     }
 
     /// A short "what to check next" pointer, for the failures the user can
@@ -71,7 +116,8 @@ enum APIError: LocalizedError, Equatable {
             return "error.hint.unauthorized"
         case .notConfigured, .invalidURL:
             return "error.hint.not_configured"
-        case .notFound, .server, .decoding, .moonraker, .unsafeOperation, .cancelled, .unknown:
+        case .notFound, .server, .decoding, .moonraker, .unsafeOperation, .outcomeUnknown,
+             .klippyDisconnected, .keyed, .cancelled, .unknown:
             return nil
         }
     }
@@ -84,7 +130,8 @@ enum APIError: LocalizedError, Equatable {
         case .offline, .timedOut, .cannotConnect, .blockedByATS, .invalidURL, .notConfigured:
             return true
         case .unauthorized, .notFound, .server, .decoding, .moonraker,
-             .unsafeOperation, .cancelled, .unknown:
+             .unsafeOperation, .outcomeUnknown, .klippyDisconnected, .keyed,
+             .cancelled, .unknown:
             return false
         }
     }
@@ -96,9 +143,28 @@ enum APIError: LocalizedError, Equatable {
             return true
         // Retrying an ATS refusal just fails again: the app binary has to change.
         case .blockedByATS, .notConfigured, .invalidURL, .unauthorized, .notFound,
-             .decoding, .unsafeOperation, .cancelled:
+             .decoding, .unsafeOperation, .klippyDisconnected, .keyed, .cancelled:
+            return false
+        // Never. The command may still be running.
+        case .outcomeUnknown:
             return false
         }
+    }
+
+    /// The same failure for something that moves, heats or restarts a machine.
+    ///
+    /// Refused connections and a phone with no network prove nothing was sent.
+    /// Everything else - a timeout, a connection cut half way - leaves the
+    /// command possibly running, and saying "failed" would invite a second tap.
+    static func fromCommand(_ error: Error, host: String = "") -> APIError {
+        if let apiError = error as? APIError {
+            if case .server(let status, _) = apiError, status == 504 { return .outcomeUnknown }
+            if case .timedOut = apiError { return .outcomeUnknown }
+            return apiError
+        }
+        let code = (error as NSError).domain == NSURLErrorDomain ? (error as NSError).code : 0
+        if code == NSURLErrorTimedOut || code == NSURLErrorNetworkConnectionLost { return .outcomeUnknown }
+        return from(error, host: host)
     }
 
     static func from(_ error: Error, host: String = "") -> APIError {

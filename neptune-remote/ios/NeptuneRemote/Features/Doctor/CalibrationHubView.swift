@@ -1,126 +1,77 @@
 import SwiftUI
 
 /// One place for every guided procedure, so nobody has to remember a command.
+///
+/// The three bed calibrations come first and in order, because the order is
+/// the advice: turning a screw moves the bed the Z offset was measured from,
+/// and a mesh taken before either one records a bed that no longer exists.
 struct CalibrationHubView: View {
     @EnvironmentObject private var doctor: DoctorStore
     @EnvironmentObject private var printer: PrinterStore
+    @EnvironmentObject private var leveling: BedCalibrationStore
+    @EnvironmentObject private var calibration: CalibrationStore
 
     @State private var started: String?
 
-    private static let order = [
-        "full_bed_calibration", "z_offset", "screws_tilt",
-        "bed_mesh", "axis_health", "input_shaper", "safe_home"
-    ]
-
-    private var options: [WorkflowOption] {
-        let known = doctor.workflowOptions
-        return Self.order.compactMap { kind in known.first { $0.kind == kind } }
-            + known.filter { !Self.order.contains($0.kind) }
-    }
+    private static let bed: [CalibrationSession.Kind] = [.screws, .zOffset, .mesh]
 
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.spacing) {
-                if let run = doctor.workflow, !run.finished {
-                    resumeCard(run)
-                }
+                if printer.isDemo { DemoBadge() }
+                if let session = leveling.activeSession { sessionCard(session) }
+                if let run = doctor.workflow, !run.finished { resumeCard(run) }
 
-                ForEach(options) { option in
+                bedCard
+                LiveZCard()
+
+                NavigationLink { BedMeshScreen() } label: {
+                    row("bedmesh.title", "mesh.subtitle", "square.grid.3x3.topleft.filled").card()
+                }
+                .buttonStyle(.plain)
+
+                SectionHeader("calibration.motion", systemImage: "move.3d")
+                ForEach(doctor.workflowOptions) { option in
                     Button {
                         Task {
-                            if await doctor.startWorkflow(option.kind) {
-                                started = option.kind
-                            }
+                            if await doctor.startWorkflow(option.kind) { started = option.kind }
                         }
                     } label: {
                         card(option)
                     }
                     .buttonStyle(.plain)
-                    // Unavailable means the machine genuinely cannot run it -
-                    // the wizard's first command is one Klipper never defined
-                    // on this printer. The row stays visible with its reason,
-                    // because hiding it leaves someone hunting the menu for
-                    // something that was never possible here.
-                    .disabled(!option.available || (doctor.workflow.map { !$0.finished } ?? false))
-                }
-
-                if options.isEmpty {
-                    ProgressView().padding(.vertical, 60)
+                    // Unavailable means the machine genuinely cannot run it.
+                    // The row stays visible with its reason, because hiding it
+                    // leaves someone hunting the menu for something that was
+                    // never possible here.
+                    .disabled(
+                        !option.available || leveling.activeSession != nil
+                            || (doctor.workflow.map { !$0.finished } ?? false)
+                    )
                 }
 
                 // Before any of the wizards above, because every one of them
                 // starts with G28 and every one of them fails the same way when
                 // the probe is the problem: "homing failed", with no clue which
                 // of four faults it was.
-                NavigationLink {
-                    ProbeCheckView()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "sensor.tag.radiowaves.forward")
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 26)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(localized: "probe.title")
-                                .font(.subheadline.weight(.medium))
-                            Text(localized: "probe.subtitle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .card()
+                NavigationLink { ProbeCheckView() } label: {
+                    row("probe.title", "probe.subtitle", "sensor.tag.radiowaves.forward").card()
                 }
                 .buttonStyle(.plain)
 
                 // Everything above is about the bed. These are about what the
                 // plastic looks like - flow, pressure advance, temperature -
                 // which nothing in this app measured before.
-                NavigationLink {
-                    CalibrationPrintsView()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "ruler")
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 26)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(localized: "calibration.prints.title")
-                                .font(.subheadline.weight(.medium))
-                            Text(localized: "calibration.prints.subtitle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .card()
+                NavigationLink { CalibrationPrintsView() } label: {
+                    row("calibration.prints.title", "calibration.prints.subtitle", "ruler").card()
                 }
                 .buttonStyle(.plain)
 
                 // The macros themselves. Every wizard above tunes a number;
                 // these are the G-code that has to run for those numbers to be
                 // used at all - the mesh nothing loads, the part nobody sweeps.
-                NavigationLink {
-                    MacroSuggestionsView()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 26)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(localized: "macros.title")
-                                .font(.subheadline.weight(.medium))
-                            Text(localized: "macros.subtitle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .card()
+                NavigationLink { MacroSuggestionsView() } label: {
+                    row("macros.title", "macros.subtitle", "chevron.left.forwardslash.chevron.right").card()
                 }
                 .buttonStyle(.plain)
             }
@@ -132,7 +83,98 @@ struct CalibrationHubView: View {
         .navigationDestination(item: $started) { kind in
             WorkflowView(kind: kind)
         }
-        .task { await doctor.loadWorkflows() }
+        .task {
+            async let workflows: Void = doctor.loadWorkflows()
+            async let session: Void = leveling.refresh()
+            async let status: Void = calibration.loadStatus()
+            _ = await (workflows, session, status)
+        }
+    }
+
+    // MARK: - The bed, in order
+
+    private var bedCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(localized: "calibration.bed").font(.headline)
+            Text(localized: "calibration.card.order")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 6)
+            ForEach(Array(Self.bed.enumerated()), id: \.element) { index, kind in
+                if index > 0 { Divider() }
+                NavigationLink {
+                    CalibrationWizardView(kind: kind)
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(verbatim: "\(index + 1)")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Theme.accent, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(localized: kind.titleKey).font(.subheadline.weight(.semibold))
+                                stateBadge(kind)
+                            }
+                            Text(localized: kind.subtitleKey)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .card()
+    }
+
+    @ViewBuilder
+    private func stateBadge(_ kind: CalibrationSession.Kind) -> some View {
+        if let item = calibration.status?.items.first(where: { $0.kind == kind }) {
+            Image(systemName: item.symbol)
+                .font(.caption)
+                .foregroundStyle(item.tint)
+                .accessibilityLabel(L.t("calibration.state.\(item.state)"))
+        }
+    }
+
+    private func sessionCard(_ session: CalibrationSession) -> some View {
+        NavigationLink {
+            CalibrationWizardView(kind: session.kind)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: session.kind.icon).foregroundStyle(Theme.paused).frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(localized: "calibration.in_progress").font(.caption).foregroundStyle(.secondary)
+                    Text(localized: session.kind.titleKey).font(.subheadline.weight(.medium))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+            }
+            .card(tint: Theme.paused)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ title: String, _ subtitle: String, _ symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(localized: title).font(.subheadline.weight(.medium))
+                Text(localized: subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func resumeCard(_ run: WorkflowRun) -> some View {
@@ -147,7 +189,7 @@ struct CalibrationHubView: View {
                     Text(localized: "calibration.in_progress")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(run.title)
+                    Text(localized: "workflow.\(run.kind)")
                         .font(.subheadline.weight(.medium))
                 }
                 Spacer(minLength: 0)

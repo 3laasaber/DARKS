@@ -57,6 +57,7 @@ enum Showcase {
     enum Route: Hashable {
         case queue, alerts, slice, printing
         case business, orders, order, accounts, production, invoice
+        case calibration, zOffset, zReview, screws, mesh, control, temperature, diagnostics, doctor
     }
 
     static func destination(for screen: String) -> Destination {
@@ -76,6 +77,15 @@ enum Showcase {
         case "accounts": return .pushed(.accounts)
         case "production": return .pushed(.production)
         case "invoice": return .pushed(.invoice)
+        case "calibration": return .pushed(.calibration)
+        case "z-offset": return .pushed(.zOffset)
+        case "z-review": return .pushed(.zReview)
+        case "screws": return .pushed(.screws)
+        case "mesh": return .pushed(.mesh)
+        case "control": return .pushed(.control)
+        case "temperature": return .pushed(.temperature)
+        case "diagnostics": return .pushed(.diagnostics)
+        case "doctor": return .pushed(.doctor)
         case "settings": return .settings
         default: return .tab(.home)
         }
@@ -123,6 +133,25 @@ private struct ShowcaseInvoice: View {
     }
 }
 
+/// A calibration part-way through, from the demo bed.
+private struct ShowcaseCalibration: View {
+    let kind: CalibrationSession.Kind
+    let moment: String
+
+    @EnvironmentObject private var leveling: BedCalibrationStore
+    @State private var isReady = false
+
+    var body: some View {
+        Group {
+            if isReady { CalibrationWizardView(kind: kind) } else { ProgressView() }
+        }
+        .task {
+            leveling.showcase(DemoCalibration.moment(kind, moment))
+            isReady = true
+        }
+    }
+}
+
 extension View {
     /// The pushed screens screenshot mode can reach. Registered on the More
     /// stack so a pushed screen is photographed with its tab bar and back
@@ -140,6 +169,15 @@ extension View {
             case .accounts: AccountsView()
             case .production: ProductionBoardView()
             case .invoice: ShowcaseInvoice()
+            case .calibration: CalibrationHubView()
+            case .zOffset: ShowcaseCalibration(kind: .zOffset, moment: "adjust")
+            case .zReview: ShowcaseCalibration(kind: .zOffset, moment: "review")
+            case .screws: ShowcaseCalibration(kind: .screws, moment: "measured")
+            case .mesh: ShowcaseCalibration(kind: .mesh, moment: "measured")
+            case .control: ControlView()
+            case .temperature: TemperatureView()
+            case .diagnostics: NetworkDiagnosticsView()
+            case .doctor: FixMyPrinterView()
             }
         }
     }
