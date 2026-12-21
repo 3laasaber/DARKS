@@ -225,7 +225,7 @@ final class DoctorStore: ObservableObject {
 
     func cancelWorkflow() async {
         guard !settings.demoMode else { return }
-        try? await printer.backend.cancelWorkflow()
+        _ = try? await printer.backend.cancelWorkflow()
         workflow = nil
     }
 

@@ -156,6 +156,7 @@ final class BedCalibrationStore: ObservableObject {
         set(nil)
     }
 
+    @discardableResult
     private func deliver(_ operation: () async throws -> Void) async -> Bool {
         guard !isSending else { return false }
         isSending = true

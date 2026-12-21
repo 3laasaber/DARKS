@@ -59,6 +59,9 @@ actor HTTPClient {
             urlRequest.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        // The Pi writes its advice in Arabic and translates it for an app set
+        // to English.
+        urlRequest.setValue(L.isArabic ? "ar" : "en", forHTTPHeaderField: "Accept-Language")
         for (field, value) in request.headers {
             urlRequest.setValue(value, forHTTPHeaderField: field)
         }

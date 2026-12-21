@@ -327,7 +327,7 @@ def diagnose_accuracy(accuracy: Optional[ProbeAccuracy], configured: Optional[fl
             title_ar="الـ samples_tolerance أضيق من قدرة البروب",
             detail_ar=(
                 f"البروب بيتفاوت {accuracy.range:.3f} مم بين القراءات، "
-                f"وanت طالب منه يتفق في حدود {configured:.3f} مم. Klipper بيعيد "
+                f"وانت طالب منه يتفق في حدود {configured:.3f} مم. Klipper بيعيد "
                 f"القياس وبعدين بيفشل بـ «Probe samples exceed samples_tolerance»، "
                 f"والفشل ده بيفشل G28، والطابعة غير الـ homed بترفض أي حركة."
             ),

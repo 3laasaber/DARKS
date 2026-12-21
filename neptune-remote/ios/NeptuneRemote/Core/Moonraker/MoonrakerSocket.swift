@@ -214,7 +214,7 @@ final class MoonrakerSocket {
     /// `server.connection.identify`. The key goes here as well as in the
     /// upgrade header: a reverse proxy may drop the header, and Moonraker then
     /// treats every request on the socket as unauthenticated.
-    static func identity(apiKey: String) -> [String: Any] {
+    nonisolated static func identity(apiKey: String) -> [String: Any] {
         var params: [String: Any] = [
             "client_name": "Neptune 3 Plus Remote",
             "version": Bundle.main.appVersion,
