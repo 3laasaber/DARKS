@@ -42,7 +42,11 @@ class ServerConfig(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8710
     api_token: str = ""
-    cors_origins: List[str] = Field(default_factory=lambda: ["*"])
+    #: Browser origins allowed to call the API. The iPhone app is not a browser
+    #: and needs none of these.
+    cors_origins: List[str] = Field(default_factory=list)
+    #: Answer clients outside the LAN / Tailscale. Needs an api_token as well.
+    allow_public: bool = False
     log_level: str = "info"
 
     @property
@@ -55,7 +59,12 @@ class MoonrakerConfig(BaseModel):
     port: int = 7125
     use_tls: bool = False
     api_key: str = ""
+    #: For questions: server info, object status, file lists.
     timeout_seconds: float = 10.0
+    #: For commands. Moonraker answers a G-code script only once Klipper has
+    #: finished it, so this must outlast the slowest one - a full bed mesh or a
+    #: heat-and-wait - not the slowest question.
+    command_timeout_seconds: float = 3600.0
 
     @property
     def base_url(self) -> str:

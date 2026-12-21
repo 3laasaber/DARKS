@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import system_info
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..knowledge import TranslatedError, TroubleshootingTopic, topic, topics, translate_error
 from ..moonraker import MoonrakerError
@@ -243,7 +244,7 @@ async def bed_mesh(state: AppState = Depends(get_state)) -> Dict[str, Any]:
     try:
         status = await state.moonraker.query_objects({"bed_mesh": None})
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
     mesh = status.get("bed_mesh") or {}
     matrix = mesh.get("probed_matrix") or mesh.get("mesh_matrix") or []

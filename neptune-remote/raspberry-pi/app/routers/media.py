@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from ..camera.devices import discover
 from ..camera.ptz import PTZError
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..recording.service import RecordingError
 from ..recording.store import VideoRecord
@@ -125,7 +126,7 @@ async def ptz_move(
     try:
         await state.ptz.move(direction, action=action, speed=speed)
     except PTZError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     return OKResponse(ok=True)
 
 

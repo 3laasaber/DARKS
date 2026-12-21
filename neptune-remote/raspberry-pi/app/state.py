@@ -46,7 +46,8 @@ from .safety.engine import PrinterSafetyEngine, SafetyContext
 from .slicer.colors import color_from_display
 from .slicer.golden import GoldenProfileStore
 from .maintenance.store import MaintenanceStore
-from .moonraker import MoonrakerClient, MoonrakerError
+from .calibration import CalibrationEngine
+from .moonraker import FailureKind, MoonrakerClient, MoonrakerError
 from .paths import StorageLayout
 from .anomaly import AnomalyDetector
 from .estimate import PrintTimeEstimator, learn_calibration, slicer_seconds_from_metadata
@@ -91,6 +92,8 @@ STATE_KEY_TOTAL_HOURS = "printer.total_print_hours"
 STATE_KEY_TOTAL_PRINTS = "printer.total_prints"
 STATE_KEY_TOTAL_FILAMENT = "printer.total_filament_grams"
 STATE_KEY_LAST_SCREWS = "calibration.last_screws"
+#: Seconds a QUERY_PROBE answer may be relied on for a movement decision.
+PROBE_READING_MAX_AGE = 60.0
 #: Whether the queue may sweep the bed and start the next job by itself.
 #: Kept in the database rather than config.yaml: it is a decision the user makes
 #: in the app, and one they will want to switch off from the app in a hurry.
@@ -165,10 +168,18 @@ class AppState:
         self.workflows = WorkflowRunner(
             self.safety, self.moonraker, context_factory=self.safety_context
         )
-        # printer.cfg records nothing about whether the bed knobs were ever
-        # turned, so the measurement is kept here or the answer to "is my bed
-        # level" is permanently "no idea".
-        self.workflows.on_screws_measured = self._remember_screws_measurement
+        self.workflows.probe_reader = self.query_probe
+        self.workflows.external_busy = lambda: "calibration" if self.calibration.active else ""
+        #: Z offset, bed screws and mesh. Owns the printer while a session runs.
+        self.calibration = CalibrationEngine(
+            self.moonraker,
+            backup=self._backup_printer_cfg,
+            on_change=lambda session: self.hub.broadcast("calibration", session),
+            load=self.db.get_state,
+            store=self.db.set_state,
+            on_screws=self._remember_screws_session,
+            external_busy=self._calibration_blocker,
+        )
         #: Parsed live printer.cfg, refreshed on demand and cached.
         self.live_config: Optional[ParsedConfig] = None
         self.live_config_text: str = ""
@@ -176,18 +187,17 @@ class AppState:
         self.live_config_fetched_at: float = 0.0
         #: Probe / endstop readings, only ever set from a real query.
         self.probe_triggered: Optional[bool] = None
+        self.probe_read_at: float = 0.0
         #: The probe's reading with nothing touching it, kept between the two
         #: halves of the wiring test. Asking for it again during the second half
         #: would mean asking the user to let go of the probe.
         self.probe_at_rest: Optional[bool] = None
         self.endstop_states: Dict[str, str] = {}
-        self.calibration_session: Optional[str] = None
         # Waits for the printer to cool and then sweeps the part off. On the Pi
         # rather than in the phone: iOS suspends an app seconds after it leaves
         # the screen, so a wait implemented there only works while somebody is
         # watching it - which is the one case where nobody needed it.
         self.eject = EjectWaiter()
-        self.testz_total_down: float = 0.0
         self._last_status_at: float = 0.0
 
         # ---- prediction ---------------------------------------------------
@@ -314,6 +324,8 @@ class AppState:
         with contextlib.suppress(Exception):
             await self.heartbeat.aclose()
 
+        with contextlib.suppress(Exception):
+            await self.calibration.shutdown()
         await self.moonraker.aclose()
         await self.power.aclose()
         if self.history is not None:
@@ -444,6 +456,11 @@ class AppState:
         payload = status.model_dump()
         payload["item"] = self._current_item_payload()
         await self.hub.broadcast("printer", payload)
+
+        with contextlib.suppress(Exception):
+            await self.calibration.observe(
+                online=status.online, klippy_state=status.klippy_state
+            )
 
         # ---- connectivity --------------------------------------------------
         if self._previous_online is not None and self._previous_online != status.online:
@@ -628,6 +645,37 @@ class AppState:
     def _remember_screws_measurement(self, measurement: Dict[str, Any]) -> None:
         with contextlib.suppress(Exception):
             self.db.set_state(STATE_KEY_LAST_SCREWS, measurement)
+
+    def _remember_screws_session(self, measurement: Dict[str, Any]) -> None:
+        """Keep what the "is my printer calibrated?" card needs from a session."""
+        worst = next(
+            (s["name"] for s in measurement["screws"] if s["id"] == measurement["worst_id"]), ""
+        )
+        self._remember_screws_measurement(
+            {
+                "level": measurement["level"],
+                "worst": worst,
+                "measured_at": measurement["measured_at"],
+                "spread_mm": measurement["spread_mm"],
+            }
+        )
+
+    def _calibration_blocker(self) -> str:
+        """Anything of ours that could move the toolhead under a calibration."""
+        if self.workflows.running:
+            return "workflow"
+        if self.eject.is_armed:
+            return "eject"
+        return ""
+
+    async def begin_print(self, filename: str) -> None:
+        """Every print this service starts goes through here."""
+        if self.calibration.holds_printer:
+            raise MoonrakerError(
+                "A calibration is using the printer. Finish or cancel it first.",
+                409, FailureKind.REJECTED,
+            )
+        await self.moonraker.start_print(filename)
 
     def last_screws_measurement(self) -> Optional[Dict[str, Any]]:
         value = self.db.get_state(STATE_KEY_LAST_SCREWS)
@@ -1341,8 +1389,6 @@ class AppState:
         The sweep is the confirmation. Nothing else is allowed to set it: a bed
         marked clear by a timer is a bed nobody looked at.
         """
-        from .moonraker import MoonrakerError
-
         if not self.queue_auto_continue:
             return
         self.queue.set_bed_clear(True)
@@ -1350,9 +1396,10 @@ class AppState:
         if job is None:
             return
         try:
-            await self.moonraker.start_print(job.gcode_path)
+            await self.begin_print(job.gcode_path)
         except MoonrakerError as exc:
-            self.queue.mark(job.id, "waiting")
+            if exc.kind != FailureKind.OUTCOME_UNKNOWN:
+                self.queue.mark(job.id, "waiting")
             self.set_queue_auto_continue(False)
             await self._emit_event(
                 "queue_auto_blocked",
@@ -1372,7 +1419,7 @@ class AppState:
         Driven by the status poll rather than a timer, so the decision is always
         made against a real temperature and never against an elapsed guess.
         """
-        if not self.eject.should_fire(status):
+        if self.calibration.holds_printer or not self.eject.should_fire(status):
             return
         try:
             # force=True acknowledges warnings only - a block still blocks, and
@@ -1524,35 +1571,30 @@ class AppState:
         the command. Nothing else should call ``moonraker.run_gcode`` for motion.
         """
         log.info("safe gcode: %s", command)
-        result = await self.moonraker.run_gcode(command)
-        self._track_calibration_session(command)
-        return result
+        return await self.moonraker.run_gcode(command)
 
-    def _track_calibration_session(self, command: str) -> None:
-        """Follow PROBE_CALIBRATE / TESTZ / ACCEPT so the engine's session rules
-        reflect what actually ran."""
-        word = command.strip().split()[0].upper() if command.strip() else ""
-        if word in {"PROBE_CALIBRATE", "Z_ENDSTOP_CALIBRATE"}:
-            self.calibration_session = word.lower()
-            self.testz_total_down = 0.0
-        elif word in {"ACCEPT", "ABORT"}:
-            self.calibration_session = None
-            self.testz_total_down = 0.0
-        elif word == "TESTZ":
-            from .safety.engine import parse_named_params
-
-            step = parse_named_params(command).get("Z")
-            if step is not None and step < 0:
-                self.testz_total_down += abs(step)
-
-    async def _backup_before_save_config(self, _command: str) -> None:
-        """SAVE_CONFIG rewrites printer.cfg, so snapshot it first."""
+    async def _backup_printer_cfg(self, note: str = "") -> Optional[str]:
+        """Snapshot printer.cfg. Returns the version id, or None if it failed."""
         try:
             text = await self.moonraker.read_config_file("printer.cfg")
+            if not text.strip():
+                raise ValueError("printer.cfg came back empty")
+            version = self.config_store.snapshot(text, reason="pre_save_config", note=note)
         except Exception as error:                        # noqa: BLE001
-            log.warning("Could not back up printer.cfg before SAVE_CONFIG: %s", error)
-            return
-        self.config_store.snapshot(text, reason="pre_save_config")
+            log.warning("Could not back up printer.cfg: %s", error)
+            return None
+        return version.id
+
+    async def _backup_before_save_config(self, _command: str) -> None:
+        """SAVE_CONFIG rewrites printer.cfg, so snapshot it first.
+
+        This used to log a warning and carry on, which made "a backup is taken
+        automatically" untrue in exactly the case where it mattered.
+        """
+        if await self._backup_printer_cfg() is None:
+            raise MoonrakerError(
+                "printer.cfg could not be backed up, so SAVE_CONFIG was not sent."
+            )
 
     async def ensure_status_fresh(self, *, max_age: float = 5.0) -> PrinterStatusResponse:
         """Make sure ``last_status`` is recent enough to make a safety decision on.
@@ -1592,11 +1634,18 @@ class AppState:
             nozzle_target=status.nozzle.target,
             bed_temp=status.bed.actual,
             bed_target=status.bed.target,
-            probe_triggered=self.probe_triggered,
+            # A reading goes stale: "open" from an hour ago says nothing about
+            # a probe somebody has since knocked, unplugged or lowered.
+            probe_triggered=(
+                self.probe_triggered
+                if time.time() - self.probe_read_at <= PROBE_READING_MAX_AGE
+                else None
+            ),
             endstops=dict(self.endstop_states),
             config=self.live_config,
-            calibration_session=self.calibration_session,
-            testz_total_down=self.testz_total_down,
+            calibration_session=(
+                self.calibration.session.kind if self.calibration.active else None
+            ),
         )
 
     # ---------------------------------------------------------- live config
@@ -1619,6 +1668,13 @@ class AppState:
 
         self.live_config_text = text
         self.live_config = parse_config(text)
+        # Settings kept in an [include]d file are invisible in printer.cfg
+        # itself; without this a bed mesh or screw section moved to its own
+        # file read as "not configured".
+        with contextlib.suppress(Exception):
+            running = (await self.moonraker.object_status("configfile")).get("config")
+            if isinstance(running, dict):
+                self.live_config.add_included_sections(running)
         self.live_config_error = ""
         self.live_config_fetched_at = time.time()
 
@@ -1640,12 +1696,18 @@ class AppState:
     async def query_probe(self) -> Optional[bool]:
         """Read the probe. Sets ``probe_triggered`` only from a real answer -
         a failed query leaves it None, which the engine treats as unknown."""
+        self.probe_read_at = time.time()
         try:
             output = await self.moonraker.run_gcode_and_collect("QUERY_PROBE")
+            # The typed value Klipper publishes, when this version has it.
+            reported = (await self.moonraker.object_status("probe")).get("last_query")
         except Exception as error:                        # noqa: BLE001
             log.warning("QUERY_PROBE failed: %s", error)
             self.probe_triggered = None
             return None
+        if isinstance(reported, (bool, int)):
+            self.probe_triggered = bool(reported)
+            return self.probe_triggered
         lowered = output.lower()
         if "probe: triggered" in lowered:
             self.probe_triggered = True

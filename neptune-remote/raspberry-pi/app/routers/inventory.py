@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from ..cost.calculator import CostBreakdown, CostRequest, CostSettings
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..filament.store import FilamentCheck, Spool, SpoolCreate, SpoolUpdate, grams_from_mm
 from ..maintenance.store import MaintenanceStatus, MaintenanceTask
@@ -312,7 +313,7 @@ async def set_queue_auto(
 @router.post("/queue/start-next")
 async def start_next_job(state: AppState = Depends(get_state)) -> Dict[str, Any]:
     """Start the next queued print - only if the bed was confirmed clear."""
-    from ..moonraker import MoonrakerError
+    from ..moonraker import FailureKind, MoonrakerError
 
     queue_state = state.queue.state(printer_state=state.last_status.state)
     if queue_state.blocked_reason_key:
@@ -323,9 +324,12 @@ async def start_next_job(state: AppState = Depends(get_state)) -> Dict[str, Any]
         raise HTTPException(status_code=409, detail="queue.blocked.empty")
 
     try:
-        await state.moonraker.start_print(job.gcode_path)
+        await state.begin_print(job.gcode_path)
     except MoonrakerError as exc:
-        state.queue.mark(job.id, "waiting")
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        # "No answer" is not "did not start": putting it back in the queue
+        # would print it a second time.
+        if exc.kind != FailureKind.OUTCOME_UNKNOWN:
+            state.queue.mark(job.id, "waiting")
+        raise moonraker_http_error(exc) from exc
 
     return {"ok": True, "job": job.model_dump()}

@@ -17,8 +17,14 @@ server:
   # it as the `X-API-Key` header (the iOS app stores it in the Keychain).
   # Leave empty if you rely on Tailscale alone.
   api_token: ""
-  cors_origins:
-    - "*"
+  # Browser origins allowed to call this service. The iPhone app needs none.
+  # "*" is ignored unless api_token is set: otherwise any web page you open
+  # could send commands to the printer.
+  cors_origins: []
+  # The service only answers your LAN and Tailscale. Leave this false; to reach
+  # it from outside, use Tailscale rather than port forwarding. It has no effect
+  # without an api_token.
+  allow_public: false
   log_level: "info"
 
 moonraker:
@@ -27,7 +33,11 @@ moonraker:
   use_tls: false
   # Only needed if you enabled Moonraker's API key authorization.
   api_key: ""
+  # For questions (status, file lists).
   timeout_seconds: 10.0
+  # For commands. Moonraker answers a G-code command only once Klipper has
+  # finished it, so this has to outlast a full bed mesh, not a ping.
+  command_timeout_seconds: 3600.0
 
 paths:
   data_dir: "~/neptune-remote-data"

@@ -8,8 +8,11 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from ..errors import moonraker_http_error
 from ..deps import get_state
+from ..emergency import emergency_stop
 from ..moonraker import MoonrakerError
+from ..safety.engine import CommandKind, classify
 from ..printer_state import fetch_status
 from ..schemas import (
     GCodeCommandRequest,
@@ -79,7 +82,7 @@ async def printer_objects(state: AppState = Depends(get_state)) -> Dict[str, Lis
     try:
         return {"objects": await state.moonraker.list_objects()}
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
 
 @router.get("/printer/query")
@@ -93,7 +96,7 @@ async def printer_query(
     try:
         return await state.moonraker.query_objects(requested)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
 
 @router.get("/printer/info")
@@ -101,7 +104,7 @@ async def printer_info(state: AppState = Depends(get_state)) -> Dict[str, Any]:
     try:
         return await state.moonraker.printer_info()
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
 
 @router.get("/server/info")
@@ -109,7 +112,7 @@ async def server_info(state: AppState = Depends(get_state)) -> Dict[str, Any]:
     try:
         return await state.moonraker.server_info()
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
 
 @router.post("/printer/command", response_model=OKResponse)
@@ -120,18 +123,29 @@ async def printer_command(
     if not script:
         raise HTTPException(status_code=400, detail="Empty G-code command")
 
-    upper = script.upper()
+    uppers = [line.strip().upper() for line in script.splitlines()]
     for blocked in BLOCKED_PREFIXES:
-        if upper.startswith(blocked):
+        if any(line.startswith(blocked) for line in uppers):
             raise HTTPException(
                 status_code=400,
                 detail="Use POST /api/printer/action with action=emergency_stop for M112",
             )
 
+    # Every line, not just the first: "QUERY_PROBE\nG28" is also a G28.
+    lines = [line for line in script.splitlines() if line.strip()]
+    if state.calibration.holds_printer and any(
+        classify(line) is not CommandKind.QUERY for line in lines
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={"key": "calib.already_running",
+                    "message": "A calibration is using the printer. Finish or cancel it first."},
+        )
+
     try:
         await state.moonraker.run_gcode(script)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     return OKResponse(ok=True, message=f"Sent: {script}")
 
 
@@ -151,7 +165,7 @@ async def printer_action(
         if action == "start":
             if not payload.filename:
                 raise HTTPException(status_code=400, detail="filename is required to start a print")
-            await client.start_print(payload.filename)
+            await state.begin_print(payload.filename)
             message = f"Started {payload.filename}"
         elif action == "pause":
             await client.pause_print()
@@ -163,8 +177,17 @@ async def printer_action(
             await client.cancel_print()
             message = "Cancelled"
         elif action == "emergency_stop":
-            await client.emergency_stop()
-            message = "Emergency stop issued - firmware restart required before printing again"
+            result = await emergency_stop(client)
+            if result["outcome"] == "failed":
+                raise MoonrakerError(
+                    "The emergency stop was NOT confirmed. Cut the power. " + result["detail"],
+                    kind=result["kind"] or "server",
+                )
+            message = (
+                "Stopped - Klipper confirms shutdown. FIRMWARE_RESTART before using it again."
+                if result["outcome"] == "stopped"
+                else "Moonraker accepted the stop, but Klipper has not confirmed shutdown yet."
+            )
         elif action == "restart_klipper":
             await client.restart_klipper()
             message = "Klipper restarting"
@@ -175,7 +198,7 @@ async def printer_action(
             await client.restart_service("moonraker")
             message = "Moonraker restarting"
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
     return OKResponse(ok=True, message=message)
 

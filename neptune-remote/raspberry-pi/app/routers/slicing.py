@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..klipper.macros import has_color_change_macro
 from ..schemas import OKResponse, SliceJob, SliceJobSummary, SliceRequest
@@ -274,7 +275,7 @@ async def print_slice_output(job_id: str, state: AppState = Depends(get_state)) 
     from ..moonraker import MoonrakerError
 
     try:
-        await state.moonraker.start_print(target)
+        await state.begin_print(target)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     return OKResponse(ok=True, message=f"Printing {target}")

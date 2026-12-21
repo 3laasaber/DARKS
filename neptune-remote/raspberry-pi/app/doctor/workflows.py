@@ -1,9 +1,12 @@
-"""Guided calibration workflows.
+"""Guided procedures: safe homing, the axis health test and input shaping.
 
-Each workflow is a small state machine the phone drives one step at a time. The
-app never has to remember G28 / PROBE_CALIBRATE / TESTZ / SCREWS_TILT_CALCULATE
-/ BED_MESH_CALIBRATE / SAVE_CONFIG - the workflow issues them, in order, and
-every one goes through the safety engine.
+Each one is a small state machine the phone drives one step at a time; every
+command goes through the safety engine.
+
+The bed calibrations - probe Z offset, bed screws, bed mesh - used to live here
+too. They need things a list of commands cannot express (live height feedback,
+comparing measurements, surviving a Klipper restart, proving a value was saved),
+so they are sessions in :mod:`app.calibration` now.
 
 The invariant across all of them: **a later stage never runs when an earlier
 safety check failed.** :meth:`Workflow.advance` stops at the first refusal and
@@ -12,15 +15,13 @@ records why.
 
 from __future__ import annotations
 
-import contextlib
 import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-from ..klipper.screws import ScrewsTiltResult, parse_screws_tilt
-from ..safety.engine import CommandDecision, SafetyBlocked, Severity
+from ..safety.engine import CommandKind, CommandDecision, SafetyBlocked, Severity, classify
 
 
 class StepState(str, Enum):
@@ -148,113 +149,6 @@ def safe_home_workflow() -> List[WorkflowStep]:
     ]
 
 
-def z_offset_workflow() -> List[WorkflowStep]:
-    return [
-        _step(
-            "probe_check", "Check the probe",
-            "The probe must read open before calibration starts.",
-            ["QUERY_PROBE"],
-        ),
-        _step("home", "Home all axes", "", ["G28"]),
-        _step(
-            "start", "Start probe calibration",
-            "Klipper probes the bed and then lowers the nozzle for the paper test.",
-            ["PROBE_CALIBRATE"],
-        ),
-        _step(
-            "adjust", "Adjust until the paper drags",
-            "Use the buttons to step the nozzle down, then up, until a sheet of paper "
-            "just drags under it. The app limits each step and the total travel.",
-            manual=True,
-        ),
-        _step(
-            "accept", "Accept the position",
-            "Klipper calculates the probe z_offset from where you stopped.",
-            ["ACCEPT"],
-        ),
-        _step(
-            "confirm_save", "Confirm the new offset",
-            "Review the calculated value before it is written.",
-            manual=True,
-        ),
-        _step(
-            "save", "Save and restart",
-            "SAVE_CONFIG writes the offset and restarts Klipper. A backup is taken first.",
-            ["SAVE_CONFIG"],
-        ),
-    ]
-
-
-def screws_tilt_workflow() -> List[WorkflowStep]:
-    return [
-        _step("probe_check", "Check the probe", "", ["QUERY_PROBE"]),
-        _step("home", "Home all axes", "", ["G28"]),
-        _step(
-            "measure", "Measure the bed screws",
-            "Probes each screw position and reports how far to turn each knob.",
-            ["SCREWS_TILT_CALCULATE"],
-        ),
-        _step(
-            "adjust", "Turn the screws",
-            "Follow the on-screen arrows, then measure again. Repeat until every "
-            "screw is inside tolerance.",
-            manual=True,
-        ),
-    ]
-
-
-def bed_mesh_workflow() -> List[WorkflowStep]:
-    return [
-        _step("probe_check", "Check the probe", "", ["QUERY_PROBE"]),
-        _step("home", "Home all axes", "", ["G28"]),
-        _step(
-            "mesh", "Probe the bed",
-            "Measures the bed surface across the whole plate. This takes a few minutes.",
-            ["BED_MESH_CALIBRATE"],
-        ),
-        _step(
-            "confirm_save", "Review the mesh",
-            "Check the deviation before saving.",
-            manual=True,
-        ),
-        _step("save", "Save the mesh", "", ["SAVE_CONFIG"]),
-    ]
-
-
-def full_bed_calibration_workflow() -> List[WorkflowStep]:
-    """Everything, in the order that actually makes sense: screws first (a
-    mesh over a badly tilted bed is wasted work), then Z offset, then mesh."""
-    return [
-        _step("probe_check", "Check the probe", "", ["QUERY_PROBE"]),
-        _step("home", "Home all axes", "", ["G28"]),
-        _step(
-            "screws", "Measure the bed screws",
-            "Mechanical levelling comes first - a mesh cannot compensate for a badly "
-            "tilted bed.",
-            ["SCREWS_TILT_CALCULATE"],
-        ),
-        _step(
-            "screws_adjust", "Turn the screws until level",
-            "Repeat measure-and-turn until every screw is inside tolerance.",
-            manual=True,
-        ),
-        _step("rehome", "Home again", "", ["G28"]),
-        _step(
-            "z_offset", "Calibrate the Z offset",
-            "Only needed if the offset has never been set, or the nozzle changed.",
-            ["PROBE_CALIBRATE"],
-        ),
-        _step("z_adjust", "Adjust until the paper drags", "", manual=True),
-        _step("z_accept", "Accept the Z position", "", ["ACCEPT"]),
-        _step(
-            "mesh", "Probe the bed mesh",
-            "Compensates for whatever warp is left after levelling.",
-            ["BED_MESH_CALIBRATE"],
-        ),
-        _step("save", "Save everything", "", ["SAVE_CONFIG"]),
-    ]
-
-
 def axis_health_workflow(config: Any = None) -> List[WorkflowStep]:
     """Move to known coordinates at a conservative speed, then re-home and
     compare. This is indirect evidence, not position feedback - open-loop
@@ -333,20 +227,12 @@ def input_shaper_workflow() -> List[WorkflowStep]:
 
 WORKFLOW_BUILDERS: Dict[str, Callable[..., List[WorkflowStep]]] = {
     "safe_home": safe_home_workflow,
-    "z_offset": z_offset_workflow,
-    "screws_tilt": screws_tilt_workflow,
-    "bed_mesh": bed_mesh_workflow,
-    "full_bed_calibration": full_bed_calibration_workflow,
     "axis_health": axis_health_workflow,
     "input_shaper": input_shaper_workflow,
 }
 
 WORKFLOW_TITLES = {
     "safe_home": "Home safely",
-    "z_offset": "Z Offset wizard",
-    "screws_tilt": "Bed screw adjustment",
-    "bed_mesh": "Bed mesh",
-    "full_bed_calibration": "Full bed calibration",
     "axis_health": "Axis health test",
     "input_shaper": "Input shaper calibration",
 }
@@ -360,16 +246,6 @@ WORKFLOW_TITLES = {
 #: command: ACCELEROMETER_QUERY" - which reads, from the outside, exactly like
 #: the app being broken.
 WORKFLOW_REQUIREMENTS: Dict[str, tuple] = {
-    "z_offset": (
-        ("probe", "bltouch", "smart_effector", "eddy_current", "scanner"),
-        "مفيش بروب في printer.cfg، فمفيش Z offset يتعاير أوتوماتيك.",
-    ),
-    "screws_tilt": (
-        ("screws_tilt_adjust",),
-        "مفيش قسم [screws_tilt_adjust]، فمفيش قياس أوتوماتيك للمسامير.",
-    ),
-    "bed_mesh": (("bed_mesh",), "مفيش قسم [bed_mesh] في printer.cfg."),
-    "full_bed_calibration": (("bed_mesh",), "مفيش قسم [bed_mesh] في printer.cfg."),
     "input_shaper": (
         ("adxl345", "lis2dw", "mpu9250"),
         "مفيش أكسيليروميتر (ADXL345 مثلاً) متوصل ومكتوب في printer.cfg. "
@@ -410,6 +286,10 @@ def describe(config: Any = None) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 
+#: Commands that stop the nozzle by believing the probe.
+_TRUSTS_THE_PROBE = {CommandKind.HOMING, CommandKind.PROBE, CommandKind.BED_MESH}
+
+
 class WorkflowRunner:
     """Creates and advances workflows.
 
@@ -423,13 +303,17 @@ class WorkflowRunner:
         self.context_factory = context_factory
         self.active: Optional[Workflow] = None
         self.history: List[Workflow] = []
-        #: Called with each SCREWS_TILT_CALCULATE result so it can be kept.
-        #:
-        #: printer.cfg records nothing about the bed knobs - it is the one part
-        #: of levelling that leaves no trace - so unless the measurement is
-        #: remembered here, the honest answer to "is my bed level" is always
-        #: "no idea", even a minute after measuring it.
-        self.on_screws_measured: Optional[Callable[[Dict[str, Any]], None]] = None
+        #: Reads the probe and records it where the safety context looks. The
+        #: QUERY_PROBE step used to send the command and drop the answer, so a
+        #: stuck probe never reached the rule that refuses to home on it.
+        self.probe_reader: Optional[Callable[[], Any]] = None
+        #: Names whatever else is using the printer, or "".
+        self.external_busy: Callable[[], str] = lambda: ""
+        self._advancing = False
+
+    @property
+    def running(self) -> bool:
+        return self._advancing or (self.active is not None and not self.active.finished)
 
     # ------------------------------------------------------------- lifecycle
     def start(self, kind: str, *, config: Any = None) -> Workflow:
@@ -439,6 +323,10 @@ class WorkflowRunner:
             raise RuntimeError(
                 f"'{self.active.title}' is already running. Cancel it before starting another."
             )
+
+        other = self.external_busy()
+        if other:
+            raise RuntimeError(f"The printer is in use ({other}). Finish that first.")
 
         builder = WORKFLOW_BUILDERS[kind]
         steps = builder(config) if kind == "axis_health" else builder()
@@ -474,7 +362,20 @@ class WorkflowRunner:
 
     # --------------------------------------------------------------- driving
     async def advance(self, *, force: bool = False) -> Workflow:
-        """Run the current step. Stops at the first refusal."""
+        """Run the current step. Stops at the first refusal.
+
+        One at a time: a second tap while a step is running is refused, not
+        queued behind it as a second movement.
+        """
+        if self._advancing:
+            raise RuntimeError("That step is still running.")
+        self._advancing = True
+        try:
+            return await self._advance(force=force)
+        finally:
+            self._advancing = False
+
+    async def _advance(self, *, force: bool) -> Workflow:
         workflow = self.active
         if workflow is None:
             raise RuntimeError("No workflow is running.")
@@ -499,7 +400,26 @@ class WorkflowRunner:
         workflow.updated_at = time.time()
 
         try:
+            marker = await self._console_marker()
             for command in step.commands:
+                if workflow.finished:  # cancelled while the last one ran
+                    return workflow
+                if command == "QUERY_PROBE" and self.probe_reader is not None:
+                    reading = await self.probe_reader()
+                    workflow.data["probe_triggered"] = reading
+                    if reading is not False:
+                        # Not a warning to click through: every step after this
+                        # one trusts the probe to stop the nozzle.
+                        raise RuntimeError(
+                            "Could not read the probe, so nothing was moved."
+                            if reading is None
+                            else "The probe is already triggered, so nothing was moved."
+                        )
+                    step.message = "Probe is open."
+                    continue
+                if self.probe_reader is not None and classify(command) in _TRUSTS_THE_PROBE:
+                    # The person may have taken ten minutes between steps.
+                    await self.probe_reader()
                 context = self.context_factory()
                 decision = await self.safety.execute(command, context, force=force)
                 step.decisions.append(decision.as_dict())
@@ -512,7 +432,7 @@ class WorkflowRunner:
                     workflow.updated_at = time.time()
                     return workflow
 
-                output = await self._collect(decision.command)
+                output = await self._collect(marker)
                 if output:
                     step.output = f"{step.output}\n{output}".strip()
         except SafetyBlocked as blocked:
@@ -533,6 +453,8 @@ class WorkflowRunner:
             workflow.updated_at = time.time()
             return workflow
 
+        if workflow.finished:  # cancelled during the last command
+            return workflow
         self._interpret(workflow, step)
 
         step.state = StepState.DONE
@@ -594,53 +516,28 @@ class WorkflowRunner:
         raise ValueError(f"No step '{step_id}' in this workflow.")
 
     # -------------------------------------------------------------- helpers
-    async def _collect(self, command: str) -> str:
-        """Read whatever the command printed to the console, when the client
-        supports it. Failure here must never fail the workflow."""
-        collector = getattr(self.moonraker, "recent_console", None)
-        if collector is None:
-            return ""
+    async def _console_marker(self) -> float:
+        """Where the console buffer ends now, so old output is not read as new."""
         try:
-            return await collector()
+            entries = await self.moonraker.gcode_store(count=1)
+        except Exception:                                # noqa: BLE001
+            return 0.0
+        return max((float(e.get("time") or 0.0) for e in entries), default=0.0)
+
+    async def _collect(self, marker: float) -> str:
+        """What the console printed after ``marker``. Failure here must never
+        fail the workflow."""
+        try:
+            entries = await self.moonraker.gcode_store(count=200)
         except Exception:                                # noqa: BLE001
             return ""
+        return "\n".join(
+            str(e.get("message") or "")
+            for e in entries
+            if float(e.get("time") or 0.0) > marker and e.get("type", "response") != "command"
+        )
 
     def _interpret(self, workflow: Workflow, step: WorkflowStep) -> None:
         """Turn raw console text into something the UI can draw."""
-        output = step.output or ""
-
-        if step.id in {"measure", "screws"} and output:
-            result: ScrewsTiltResult = parse_screws_tilt(output)
-            measurement = result.as_dict()
-            measurement["measured_at"] = time.time()
-            measurement["worst"] = result.worst.name if result.worst else ""
-            workflow.data["screws"] = measurement
-            step.message = result.summary
-            if self.on_screws_measured is not None and not result.parse_failed:
-                with contextlib.suppress(Exception):
-                    self.on_screws_measured(measurement)
-            # A level bed means the adjust step has nothing to do.
-            if result.level:
-                for candidate in workflow.steps:
-                    if candidate.id in {"adjust", "screws_adjust"}:
-                        candidate.state = StepState.SKIPPED
-                        candidate.message = "Already level."
-
-        if step.id == "probe_check" and output:
-            lowered = output.lower()
-            triggered = "probe: triggered" in lowered
-            workflow.data["probe_triggered"] = triggered
-            step.message = "Probe is triggered." if triggered else "Probe is open."
-
-        if step.id in {"accept", "z_accept"} and output:
-            workflow.data["accept_output"] = output
-            for line in output.splitlines():
-                if "z_offset" in line.lower():
-                    step.message = line.strip()
-                    break
-
-        if step.id == "mesh" and output:
-            workflow.data["mesh_output"] = output
-
-        if step.id == "verify" and output:
-            workflow.data["axis_verify_output"] = output
+        if step.id == "verify" and step.output:
+            workflow.data["axis_verify_output"] = step.output

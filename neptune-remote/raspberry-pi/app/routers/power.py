@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..power import PowerError, evaluate_power_off
 from ..printer_state import fetch_status
@@ -50,7 +51,7 @@ async def power_on(state: AppState = Depends(get_state)) -> PowerActionResponse:
     try:
         result = await state.power.turn_on()
     except PowerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     state.last_power = result
     await state.hub.broadcast("power", _power_payload(state.power.name, result))
     return PowerActionResponse(
@@ -83,7 +84,7 @@ async def power_off(
     try:
         result = await state.power.turn_off()
     except PowerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
     state.last_power = result
     await state.hub.broadcast("power", _power_payload(state.power.name, result))

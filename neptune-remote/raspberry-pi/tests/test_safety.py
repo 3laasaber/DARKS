@@ -172,11 +172,13 @@ def test_homing_only_xy_is_allowed_even_with_a_triggered_probe(engine, config):
     assert decision.allowed
 
 
-def test_unknown_probe_state_warns_rather_than_assuming_it_is_fine(engine, config):
+def test_an_unread_probe_blocks_homing_z(engine, config):
+    """Unknown used to be a warning, and every wizard passed force=True."""
     context = SafetyContext(klippy_ready=True, homed_axes="xy", probe_triggered=None, config=config)
     decision = engine.evaluate("G28 Z", context)
-    assert decision.severity is Severity.WARNING
+    assert decision.severity is Severity.BLOCKED
     assert any(i.code == "probe_state_unknown" for i in decision.issues)
+    assert engine.evaluate("BED_MESH_CALIBRATE", context).severity is Severity.BLOCKED
 
 
 def test_probing_requires_homing(engine, config):
@@ -418,14 +420,14 @@ async def test_a_warning_needs_force_before_it_runs():
     sent = []
     engine = PrinterSafetyEngine(runner=lambda c: sent.append(c))
     context = SafetyContext(
-        klippy_ready=True, homed_axes="xy", probe_triggered=None, config=parse_config(NEPTUNE_CFG)
+        klippy_ready=True, homed_axes="xyz", probe_triggered=False, config=parse_config(NEPTUNE_CFG)
     )
 
-    await engine.execute("G28 Z", context)
+    await engine.execute("SAVE_CONFIG", context)
     assert sent == []
 
-    await engine.execute("G28 Z", context, force=True)
-    assert sent == ["G28 Z"]
+    await engine.execute("SAVE_CONFIG", context, force=True)
+    assert sent == ["SAVE_CONFIG"]
 
 
 @pytest.mark.asyncio

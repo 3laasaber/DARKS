@@ -155,7 +155,9 @@ def test_empty_command_is_rejected(client: TestClient):
     assert client.post("/api/printer/command", json={"script": "   "}).status_code == 400
 
 
-def test_printer_actions(client: TestClient):
+def test_printer_actions(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    # This mock never reports shutdown; do not sit out the confirmation window.
+    monkeypatch.setattr("app.emergency.CONFIRM_SECONDS", 0.0)
     for action in ("pause", "resume", "cancel", "emergency_stop", "restart_firmware"):
         response = client.post("/api/printer/action", json={"action": action})
         assert response.status_code == 200, action

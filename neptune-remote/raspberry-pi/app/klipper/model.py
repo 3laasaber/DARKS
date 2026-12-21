@@ -124,6 +124,25 @@ class ParsedConfig:
     def has(self, name: str) -> bool:
         return self.section(name) is not None
 
+    def add_included_sections(self, running: Dict[str, Any]) -> None:
+        """Add sections Klipper loaded that are not in this file's own text.
+
+        ``running`` is ``configfile.config``: every section after all includes
+        were resolved, with values as strings. Sections already here are left
+        alone - their line numbers point into the text on screen.
+        """
+        known = {section.raw_name.lower() for section in self.sections}
+        known.update(name.lower() for name in self.autosave_values)
+        for name, options in running.items():
+            if str(name).lower() in known or not isinstance(options, dict):
+                continue
+            self.sections.append(
+                ConfigSection(
+                    raw_name=str(name), line=0,
+                    options={str(k).lower(): str(v) for k, v in options.items()},
+                )
+            )
+
     # -------------------------------------------------------------- limits
     def axis_limits(self, axis: str) -> AxisLimits:
         section = self.section(f"stepper_{axis.lower()}")
@@ -240,6 +259,8 @@ class ParsedConfig:
         dozen indented lines and lands in ``options`` as an empty string. Any
         question about what a macro *does* has to read the block itself.
         """
+        if section.line < 1:  # from an include: only its values are known
+            return "\n".join(section.options.values())
         lines = self.text.splitlines()
         start = section.line  # 1-based header line; body begins after it
         if start < 1 or start > len(lines):

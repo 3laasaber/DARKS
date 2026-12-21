@@ -11,9 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import AppConfig, get_config, load_config, set_config
+from .moonraker import MoonrakerError
+from .network_guard import NetworkGuard, effective_origins
 from .routers import (
     alerts,
     business,
+    calibration,
     core,
     doctor,
     files,
@@ -29,6 +32,7 @@ from .routers import (
     websocket,
 )
 from .state import AppState
+from .errors import moonraker_http_error
 from .version import APP_NAME, VERSION
 
 log = logging.getLogger("neptune")
@@ -84,13 +88,17 @@ def create_app(config: Optional[AppConfig] = None) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=config.server.cors_origins or ["*"],
+        allow_origins=effective_origins(config),
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
+    # Added last, so it runs first: nothing below sees a refused request.
+    app.add_middleware(NetworkGuard, config=config)
+
     app.include_router(core.router, prefix="/api", tags=["core"])
+    app.include_router(calibration.router, prefix="/api", tags=["calibration"])
     app.include_router(printer.router, prefix="/api", tags=["printer"])
     app.include_router(power.router, prefix="/api", tags=["power"])
     app.include_router(files.router, prefix="/api", tags=["files"])
@@ -117,6 +125,12 @@ def create_app(config: Optional[AppConfig] = None) -> FastAPI:
             "websocket": "/ws",
             "health": "/api/health",
         }
+
+    @app.exception_handler(MoonrakerError)
+    async def moonraker_error_handler(request: Request, exc: MoonrakerError) -> JSONResponse:
+        # A route that forgot to translate this must still say which link broke.
+        error = moonraker_http_error(exc)
+        return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

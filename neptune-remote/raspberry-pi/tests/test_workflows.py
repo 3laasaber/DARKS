@@ -6,16 +6,14 @@ safety check failed.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
-from app.doctor.workflows import (
-    StepState,
-    WorkflowRunner,
-    WorkflowState,
-    full_bed_calibration_workflow,
-    z_offset_workflow,
-)
+from app.doctor.workflows import WORKFLOW_BUILDERS, WorkflowRunner, WorkflowState
+from app.config import MoonrakerConfig
 from app.klipper.model import parse_config
+from app.moonraker import MoonrakerClient
 from app.safety.engine import PrinterSafetyEngine, SafetyContext
 
 CFG = """
@@ -43,22 +41,40 @@ screw1: 30, 30
 """
 
 
-class FakeMoonraker:
-    """Records commands and replays canned console output."""
+class FakeMoonraker(MoonrakerClient):
+    """The real client with its transport replaced, so a method that does not
+    exist on it cannot exist here either. The previous double invented
+    ``recent_console`` and hid that the wizards never saw any output."""
 
-    def __init__(self, console: str = "") -> None:
+    def __init__(self) -> None:
+        super().__init__(MoonrakerConfig())
         self.sent: list[str] = []
-        self.console = console
+        self.entries: list[dict] = []
 
-    async def recent_console(self) -> str:
-        return self.console
+    async def gcode_store(self, count: int = 100):
+        return self.entries[-count:]
 
 
-def make_runner(context: SafetyContext, console: str = ""):
-    moonraker = FakeMoonraker(console)
-    engine = PrinterSafetyEngine(runner=lambda c: moonraker.sent.append(c))
-    runner = WorkflowRunner(engine, moonraker, context_factory=lambda: context)
+def make_runner(context: SafetyContext):
+    moonraker = FakeMoonraker()
+
+    def run(command: str) -> None:
+        moonraker.sent.append(command)
+        moonraker.entries.append(
+            {"time": float(len(moonraker.sent)), "message": f"// ran {command}", "type": "response"})
+
+    async def read_probe():
+        run("QUERY_PROBE")
+        return context.probe_triggered
+
+    runner = WorkflowRunner(
+        PrinterSafetyEngine(runner=run), moonraker, context_factory=lambda: context)
+    runner.probe_reader = read_probe
     return runner, moonraker
+
+
+def moved(moonraker: FakeMoonraker) -> list[str]:
+    return [c for c in moonraker.sent if c != "QUERY_PROBE"]
 
 
 @pytest.fixture()
@@ -77,24 +93,12 @@ def ready_context():
 # --------------------------------------------------------------------------- #
 
 
-def test_the_z_offset_workflow_covers_the_whole_documented_procedure():
-    ids = [s.id for s in z_offset_workflow()]
-    assert ids == [
-        "probe_check", "home", "start", "adjust", "accept", "confirm_save", "save",
-    ]
-
-
-def test_full_calibration_levels_the_screws_before_meshing():
-    ids = [s.id for s in full_bed_calibration_workflow()]
-    assert ids.index("screws") < ids.index("mesh")
-    assert ids.index("screws_adjust") < ids.index("mesh")
-    # And it checks the probe before anything moves.
-    assert ids[0] == "probe_check"
+def test_the_bed_calibrations_are_not_offered_here_any_more():
+    """They are sessions in app.calibration; two paths would be two sets of rules."""
+    assert set(WORKFLOW_BUILDERS) == {"safe_home", "axis_health", "input_shaper"}
 
 
 def test_every_workflow_checks_the_probe_or_the_sensor_first():
-    from app.doctor.workflows import WORKFLOW_BUILDERS
-
     for kind, builder in WORKFLOW_BUILDERS.items():
         steps = builder(None) if kind == "axis_health" else builder()
         assert steps[0].id in {"probe_check", "detect"}, kind
@@ -118,178 +122,108 @@ def test_the_axis_health_test_stays_inside_the_configured_travel():
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.asyncio
 async def test_a_workflow_runs_step_by_step(ready_context):
     runner, moonraker = make_runner(ready_context)
     runner.start("safe_home")
-
-    await runner.advance(force=True)
+    await runner.advance()
     assert moonraker.sent == ["QUERY_PROBE"]
-
-    await runner.advance(force=True)
-    assert moonraker.sent[-1] == "G28 X Y"
-
-    workflow = await runner.advance(force=True)
-    assert moonraker.sent[-1] == "G28 Z"
+    await runner.advance()
+    assert moved(moonraker) == ["G28 X Y"]
+    workflow = await runner.advance()
+    assert moved(moonraker) == ["G28 X Y", "G28 Z"]
     assert workflow.state is WorkflowState.DONE
     assert workflow.progress == 1.0
 
 
-@pytest.mark.asyncio
-async def test_a_blocked_step_fails_the_workflow_and_stops_it(ready_context):
-    ready_context.probe_triggered = True
+@pytest.mark.parametrize("reading,word", [(True, "triggered"), (None, "could not read")])
+async def test_a_bad_probe_reading_stops_before_anything_moves(ready_context, reading, word):
+    """The reading used to be thrown away and force=True went on to home."""
+    ready_context.probe_triggered = reading
     runner, moonraker = make_runner(ready_context)
     runner.start("safe_home")
-
-    await runner.advance(force=True)      # probe check runs
-    await runner.advance(force=True)      # G28 X Y runs
-    workflow = await runner.advance(force=True)   # G28 Z is blocked
-
+    workflow = await runner.advance(force=True)
     assert workflow.state is WorkflowState.FAILED
-    assert "probe" in workflow.message.lower()
-    assert moonraker.sent == ["QUERY_PROBE", "G28 X Y"]
+    assert word in workflow.message.lower()
+    assert moved(moonraker) == []
 
-    # And it stays stopped - advancing again does not run the mesh.
     again = await runner.advance(force=True)
     assert again.state is WorkflowState.FAILED
-    assert moonraker.sent == ["QUERY_PROBE", "G28 X Y"]
+    assert moved(moonraker) == []
 
 
-@pytest.mark.asyncio
-async def test_full_calibration_never_reaches_the_mesh_when_homing_is_refused(ready_context):
+async def test_a_probe_that_sticks_between_steps_blocks_homing_z(ready_context):
+    runner, moonraker = make_runner(ready_context)
+    runner.start("safe_home")
+    await runner.advance()
+    await runner.advance()
     ready_context.probe_triggered = True
-    runner, moonraker = make_runner(ready_context)
-    runner.start("full_bed_calibration")
-
-    for _ in range(len(full_bed_calibration_workflow())):
-        workflow = await runner.advance(force=True)
-        if workflow.state is WorkflowState.FAILED:
-            break
-
-    assert workflow.state is WorkflowState.FAILED
-    assert not any("BED_MESH" in c for c in moonraker.sent)
-    assert not any("SAVE_CONFIG" in c for c in moonraker.sent)
-
-
-@pytest.mark.asyncio
-async def test_a_manual_step_waits_for_the_person(ready_context):
-    runner, _ = make_runner(ready_context)
-    runner.start("screws_tilt")
-
-    await runner.advance(force=True)   # probe
-    await runner.advance(force=True)   # home
-    await runner.advance(force=True)   # measure
-    workflow = await runner.advance(force=True)   # adjust - manual
-
-    assert workflow.state is WorkflowState.WAITING_FOR_USER
-    assert workflow.active_step.id == "adjust"
-
-
-@pytest.mark.asyncio
-async def test_confirming_a_manual_step_moves_on(ready_context):
-    runner, _ = make_runner(ready_context)
-    runner.start("screws_tilt")
-    for _ in range(3):
-        await runner.advance(force=True)
-    await runner.advance(force=True)
-
-    workflow = await runner.confirm(payload={"turned": True})
-    assert workflow.state is WorkflowState.DONE
-    assert workflow.data["confirmations"]["adjust"] == {"turned": True}
-
-
-@pytest.mark.asyncio
-async def test_screw_measurements_are_parsed_into_the_workflow_data(ready_context):
-    console = (
-        "screw (front left) : x=30.0, y=30.0, z=2.10000 : base\n"
-        "front right : x=270.0, y=30.0, z=2.32500 : adjust CW 00:21\n"
-    )
-    runner, _ = make_runner(ready_context, console=console)
-    runner.start("screws_tilt")
-    await runner.advance(force=True)
-    await runner.advance(force=True)
     workflow = await runner.advance(force=True)
-
-    screws = workflow.data["screws"]
-    assert screws["verdict"] == "adjust"
-    assert screws["screws"][1]["turns"] == pytest.approx(0.35, abs=0.001)
+    assert workflow.state is WorkflowState.FAILED
+    assert "G28 Z" not in moonraker.sent
 
 
-@pytest.mark.asyncio
-async def test_a_level_bed_skips_the_adjust_step(ready_context):
-    console = (
-        "screw front left : x=30.0, y=30.0, z=2.10000 : base\n"
-        "front right : x=270.0, y=30.0, z=2.10000 : adjust CW 00:00\n"
-    )
-    runner, _ = make_runner(ready_context, console=console)
-    runner.start("screws_tilt")
-    for _ in range(3):
-        await runner.advance(force=True)
-
-    adjust = next(s for s in runner.active.steps if s.id == "adjust")
-    assert adjust.state is StepState.SKIPPED
-
-
-@pytest.mark.asyncio
-async def test_measure_again_re_runs_the_step(ready_context):
+async def test_a_second_tap_while_a_step_runs_is_refused(ready_context):
     runner, moonraker = make_runner(ready_context)
-    runner.start("screws_tilt")
-    for _ in range(3):
-        await runner.advance(force=True)
+    started, release = asyncio.Event(), asyncio.Event()
 
-    runner.go_to_step("measure")
-    await runner.advance(force=True)
-    assert moonraker.sent.count("SCREWS_TILT_CALCULATE") == 2
+    async def slow(command: str) -> None:
+        moonraker.sent.append(command)
+        started.set()
+        await release.wait()
+
+    runner.safety = PrinterSafetyEngine(runner=slow)
+    runner.start("safe_home")
+    await runner.advance()
+    first = asyncio.create_task(runner.advance())
+    await started.wait()
+    with pytest.raises(RuntimeError, match="still running"):
+        await runner.advance()
+    release.set()
+    await first
+    assert moved(moonraker) == ["G28 X Y"]
 
 
-@pytest.mark.asyncio
 async def test_only_one_workflow_runs_at_a_time(ready_context):
     runner, _ = make_runner(ready_context)
     runner.start("safe_home")
     with pytest.raises(RuntimeError, match="already running"):
-        runner.start("bed_mesh")
+        runner.start("axis_health", config=ready_context.config)
 
 
-@pytest.mark.asyncio
+async def test_a_workflow_cannot_start_under_a_calibration(ready_context):
+    runner, _ = make_runner(ready_context)
+    runner.external_busy = lambda: "calibration"
+    with pytest.raises(RuntimeError, match="in use"):
+        runner.start("safe_home")
+
+
 async def test_cancelling_frees_the_runner(ready_context):
     runner, _ = make_runner(ready_context)
     runner.start("safe_home")
     runner.cancel()
     assert runner.active.state is WorkflowState.CANCELLED
-    runner.start("bed_mesh")     # no longer refused
+    runner.start("axis_health", config=ready_context.config)
 
 
-@pytest.mark.asyncio
-async def test_a_warning_pauses_for_confirmation_rather_than_charging_on(ready_context):
-    # An unread probe makes G28 Z a warning, not a block.
-    ready_context.probe_triggered = None
+async def test_a_step_keeps_only_its_own_console_output(ready_context):
     runner, moonraker = make_runner(ready_context)
+    moonraker.entries.append({"time": 0.5, "message": "// from yesterday", "type": "response"})
     runner.start("safe_home")
-
-    await runner.advance()      # probe check
-    await runner.advance()      # G28 X Y
-    workflow = await runner.advance()   # G28 Z warns
-
-    assert workflow.state is WorkflowState.WAITING_FOR_USER
-    assert "probe" in workflow.message.lower()
-    assert "G28 Z" not in moonraker.sent
-
-    # Confirming with force runs it.
-    workflow = await runner.advance(force=True)
-    assert "G28 Z" in moonraker.sent
+    await runner.advance()
+    workflow = await runner.advance()
+    assert "ran G28 X Y" in workflow.steps[1].output
+    assert "yesterday" not in workflow.steps[1].output
 
 
-@pytest.mark.asyncio
 async def test_console_collection_failure_does_not_fail_the_workflow(ready_context):
-    class Broken:
-        async def recent_console(self):
-            raise RuntimeError("moonraker went away")
+    runner, moonraker = make_runner(ready_context)
 
-    engine = PrinterSafetyEngine(runner=lambda c: None)
-    runner = WorkflowRunner(engine, Broken(), context_factory=lambda: ready_context)
+    async def broken(count: int = 100):
+        raise RuntimeError("moonraker went away")
+
+    moonraker.gcode_store = broken
     runner.start("safe_home")
-    workflow = await runner.advance(force=True)
-    assert workflow.state is WorkflowState.RUNNING
+    assert (await runner.advance()).state is WorkflowState.RUNNING
 
 
 def test_an_unknown_workflow_is_rejected(ready_context):
@@ -298,12 +232,10 @@ def test_an_unknown_workflow_is_rejected(ready_context):
         runner.start("make_me_a_sandwich")
 
 
-@pytest.mark.asyncio
 async def test_the_workflow_serialises_for_the_api(ready_context):
     runner, _ = make_runner(ready_context)
-    runner.start("z_offset")
-    await runner.advance(force=True)
+    runner.start("safe_home")
+    await runner.advance()
     payload = runner.active.as_dict()
-    assert payload["kind"] == "z_offset"
     assert payload["steps"][0]["state"] == "done"
     assert 0.0 < payload["progress"] < 1.0

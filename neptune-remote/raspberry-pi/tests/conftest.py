@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ipaddress
+import socket
 import sys
 from pathlib import Path
 
@@ -26,3 +28,26 @@ def config(tmp_path: Path) -> AppConfig:
     set_config(cfg)
     yield cfg
     reset_config()
+
+
+@pytest.fixture(autouse=True)
+def _offline_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve names without a network.
+
+    The importer refuses links that resolve to a private address, which it can
+    only decide by resolving them - so these tests failed on any machine with no
+    DNS. Public names get a fixed public address here; ``localhost`` and literal
+    addresses keep their real meaning, so the check itself is still tested.
+    """
+    real = socket.getaddrinfo
+
+    def resolve(host, port, *args, **kwargs):
+        name = host.decode() if isinstance(host, bytes) else str(host or "")
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            if name and name != "localhost" and "." in name and not name.endswith((".invalid", ".local")):
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 0))]
+        return real(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)

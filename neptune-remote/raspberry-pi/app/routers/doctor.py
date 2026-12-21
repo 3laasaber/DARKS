@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..klipper import patterns
 from ..vision import firstlayer
@@ -23,7 +24,7 @@ from ..klipper.probe_check import (
 from ..klipper.macros import suggest as suggest_macros_for
 from ..klipper.validator import NEPTUNE_3_PLUS, diff_configs, validate
 from ..moonraker import MoonrakerError
-from ..safety.engine import SafetyBlocked
+from ..safety.engine import CommandKind, SafetyBlocked, classify
 from ..schemas import OKResponse
 from ..security import require_token
 from ..state import AppState
@@ -111,12 +112,21 @@ async def probe_accuracy(state: AppState = Depends(get_state)) -> Dict[str, Any]
     Moves Z, so it goes through the safety engine like every other command, and
     it needs the printer homed first.
     """
+    _refuse_during_calibration(state)
+    await _prepare("PROBE_ACCURACY", state)
+    decision = state.safety.evaluate("PROBE_ACCURACY", state.safety_context())
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=409,
+            detail={"key": f"safety.{decision.issues[-1].code}",
+                    "message": " ".join(decision.blocked_reasons()), **decision.as_dict()},
+        )
     try:
         output = await state.moonraker.run_gcode_and_collect(
             "PROBE_ACCURACY", settle=1.0, count=120
         )
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
     measurement = parse_probe_accuracy(output)
     configured: Optional[float] = None
@@ -145,14 +155,38 @@ class CommandRequest(BaseModel):
     force: bool = False
 
 
+#: Only meaningful, and only safe, inside a session that tracks the height.
+_SESSION_ONLY = {CommandKind.PROBE_CALIBRATE, CommandKind.TESTZ, CommandKind.ACCEPT_ABORT}
+_NEEDS_PROBE_READING = {
+    CommandKind.HOMING, CommandKind.PROBE, CommandKind.BED_MESH, CommandKind.SCREWS_TILT,
+}
+
+
+async def _prepare(command: str, state: AppState) -> None:
+    """Refresh every fact the safety engine will judge this command on."""
+    await state.ensure_status_fresh()
+    await state.refresh_live_config()
+    ready = state.last_status.klippy_state == "ready" and state.last_status.state != "printing"
+    if ready and classify(command) in _NEEDS_PROBE_READING:
+        await state.query_probe()
+
+
+def _refuse_during_calibration(state: AppState) -> None:
+    if state.calibration.holds_printer:
+        raise HTTPException(
+            status_code=409,
+            detail={"key": "calib.already_running",
+                    "message": "A calibration is using the printer. Finish or cancel it first."},
+        )
+
+
 @router.post("/doctor/command/evaluate")
 async def evaluate_command(
     payload: CommandRequest,
     state: AppState = Depends(get_state),
 ) -> Dict[str, Any]:
-    """What would happen if this command ran? Nothing is sent."""
-    await state.ensure_status_fresh()
-    await state.refresh_live_config()
+    """What would happen if this command ran? Nothing that moves is sent."""
+    await _prepare(payload.command, state)
     return state.safety.evaluate(payload.command, state.safety_context()).as_dict()
 
 
@@ -163,8 +197,14 @@ async def execute_command(
 ) -> Dict[str, Any]:
     """Run a command through the safety engine. A blocked command returns 409
     with the reasons, and nothing is sent to the printer."""
-    await state.ensure_status_fresh()
-    await state.refresh_live_config()
+    _refuse_during_calibration(state)
+    if classify(payload.command) in _SESSION_ONLY:
+        raise HTTPException(
+            status_code=409,
+            detail={"key": "calib.use_session",
+                    "message": "This belongs to a calibration session - start one instead."},
+        )
+    await _prepare(payload.command, state)
     try:
         decision = await state.safety.execute(
             payload.command, state.safety_context(), force=payload.force
@@ -273,31 +313,6 @@ async def goto_workflow_step(
 async def cancel_workflow(state: AppState = Depends(get_state)) -> Dict[str, Any]:
     workflow = state.workflows.cancel()
     return workflow.as_dict() if workflow is not None else {"state": "idle"}
-
-
-class TestZRequest(BaseModel):
-    """One step of the Z Offset wizard."""
-
-    delta: float = Field(description="Millimetres; negative moves the nozzle down")
-
-
-@router.post("/doctor/calibrate/testz")
-async def testz(
-    payload: TestZRequest,
-    state: AppState = Depends(get_state),
-) -> Dict[str, Any]:
-    await state.ensure_status_fresh()
-    await state.refresh_live_config()
-    command = f"TESTZ Z={payload.delta:+.3f}".replace("+", "+")
-    try:
-        decision = await state.safety.execute(command, state.safety_context(), force=True)
-    except SafetyBlocked as blocked:
-        raise HTTPException(status_code=409, detail=blocked.decision.as_dict()) from blocked
-    return {
-        "decision": decision.as_dict(),
-        "session": state.calibration_session,
-        "total_down_mm": round(state.testz_total_down, 3),
-    }
 
 
 # --------------------------------------------------------------------------- #
@@ -611,6 +626,7 @@ async def restore_config(
     Refuses while a print is running, and always snapshots the current config
     first so the restore itself can be undone.
     """
+    _refuse_during_calibration(state)
     if state.last_status.state in {"printing", "paused"}:
         raise HTTPException(status_code=409, detail="Cannot restore a config while a print is loaded.")
 

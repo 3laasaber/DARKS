@@ -74,6 +74,8 @@ G1 X300 Y300 E5 F3000
 SENT: list[str] = []
 #: Advancing clock for the fake console buffer.
 STORE_TICK = [0]
+#: What the fake probe answers.
+PROBE = ["open"]
 
 
 def moonraker_handler(request: httpx.Request) -> httpx.Response:
@@ -116,7 +118,7 @@ def moonraker_handler(request: httpx.Request) -> httpx.Response:
             json={
                 "result": {
                     "gcode_store": [
-                        {"time": float(STORE_TICK[0]), "message": "// probe: open"}
+                        {"time": float(STORE_TICK[0]), "message": f"// probe: {PROBE[0]}"}
                     ]
                 }
             },
@@ -134,6 +136,7 @@ def moonraker_handler(request: httpx.Request) -> httpx.Response:
 def client(tmp_path: Path):
     SENT.clear()
     STORE_TICK[0] = 0
+    PROBE[0] = "open"
     config = AppConfig()
     config.paths.data_dir = str(tmp_path / "data")
     config.paths.models_dir = str(tmp_path / "data" / "models")
@@ -198,14 +201,27 @@ def test_evaluating_a_command_sends_nothing(client: TestClient):
 
 
 def test_a_blocked_command_returns_409_and_is_never_sent(client: TestClient):
-    client.post("/api/doctor/probe/query")
-    SENT.clear()
-    # TESTZ without a calibration session is blocked.
-    response = client.post("/api/doctor/command/execute", json={"command": "TESTZ Z=-0.05"})
+    PROBE[0] = "TRIGGERED"
+    response = client.post("/api/doctor/command/execute", json={"command": "G28", "force": True})
     assert response.status_code == 409
     detail = response.json()["detail"]
     assert detail["severity"] == "blocked"
-    assert any(i["code"] == "no_calibration_session" for i in detail["issues"])
+    assert any(i["code"] == "probe_already_triggered" for i in detail["issues"])
+    assert SENT == ["QUERY_PROBE"]          # read, never moved
+
+
+def test_probe_accuracy_obeys_the_same_rules(client: TestClient):
+    """It used to go straight to the printer, past every check."""
+    PROBE[0] = "TRIGGERED"
+    assert client.post("/api/doctor/probe/accuracy").status_code == 409
+    assert "PROBE_ACCURACY" not in SENT
+
+
+@pytest.mark.parametrize("command", ["TESTZ Z=-0.05", "ACCEPT", "ABORT", "PROBE_CALIBRATE"])
+def test_paper_test_commands_only_exist_inside_a_session(client: TestClient, command: str):
+    response = client.post("/api/doctor/command/execute", json={"command": command, "force": True})
+    assert response.status_code == 409
+    assert response.json()["detail"]["key"] == "calib.use_session"
     assert SENT == []
 
 
@@ -234,7 +250,7 @@ def test_the_audit_log_records_decisions(client: TestClient):
 def test_workflows_are_listed(client: TestClient):
     body = client.get("/api/doctor/workflows").json()
     kinds = {w["kind"] for w in body["available"]}
-    assert {"z_offset", "screws_tilt", "bed_mesh", "full_bed_calibration", "axis_health"} <= kinds
+    assert kinds == {"safe_home", "axis_health", "input_shaper"}
     assert body["active"] is None
 
 
@@ -250,23 +266,18 @@ def test_a_workflow_runs_step_by_step(client: TestClient):
 
 def test_two_workflows_cannot_run_at_once(client: TestClient):
     client.post("/api/doctor/workflows/start", json={"kind": "safe_home"})
-    response = client.post("/api/doctor/workflows/start", json={"kind": "bed_mesh"})
+    response = client.post("/api/doctor/workflows/start", json={"kind": "axis_health"})
     assert response.status_code == 409
 
 
 def test_cancelling_frees_the_runner(client: TestClient):
     client.post("/api/doctor/workflows/start", json={"kind": "safe_home"})
     client.post("/api/doctor/workflows/cancel")
-    assert client.post("/api/doctor/workflows/start", json={"kind": "bed_mesh"}).status_code == 200
+    assert client.post("/api/doctor/workflows/start", json={"kind": "axis_health"}).status_code == 200
 
 
 def test_an_unknown_workflow_is_404(client: TestClient):
     assert client.post("/api/doctor/workflows/start", json={"kind": "nope"}).status_code == 404
-
-
-def test_testz_outside_a_session_is_refused_by_the_api(client: TestClient):
-    response = client.post("/api/doctor/calibrate/testz", json={"delta": -0.05})
-    assert response.status_code == 409
 
 
 # --------------------------------------------------------------------------- #

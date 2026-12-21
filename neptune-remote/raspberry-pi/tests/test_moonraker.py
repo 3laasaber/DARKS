@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.config import MoonrakerConfig
-from app.moonraker import MoonrakerClient, MoonrakerError, flatten_temperatures, progress_from_status
+from app.moonraker import FailureKind, MoonrakerClient, MoonrakerError, flatten_temperatures, progress_from_status
 from app.printer_state import build_status, estimate_time_left, fetch_status, layer_info
 
 SERVER_INFO = {
@@ -143,7 +143,7 @@ async def test_connection_failure_is_wrapped():
     client = make_client(handler)
     with pytest.raises(MoonrakerError) as excinfo:
         await client.server_info()
-    assert "unreachable" in str(excinfo.value).lower()
+    assert excinfo.value.kind == FailureKind.OFFLINE
     await client.aclose()
 
 
@@ -229,3 +229,82 @@ async def test_power_device_helpers():
     with pytest.raises(MoonrakerError):
         await client.set_power_device("printer", "explode")
     await client.aclose()
+
+
+# --------------------------------------------------------------------------- #
+# Naming the failure
+# --------------------------------------------------------------------------- #
+
+
+def _raising(error: Exception):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+    return handler
+
+
+@pytest.mark.parametrize("error,query_kind,command_kind", [
+    (httpx.ConnectError("refused"), "offline", "offline"),
+    (httpx.ConnectTimeout(""), "offline", "offline"),
+    # The bug: this one said "unreachable" about a printer that was homing.
+    (httpx.ReadTimeout(""), "timeout", "outcome_unknown"),
+    (httpx.ReadError("reset"), "offline", "outcome_unknown"),
+    (httpx.RemoteProtocolError("closed"), "offline", "outcome_unknown"),
+])
+async def test_each_transport_failure_is_named(error, query_kind, command_kind):
+    client = make_client(_raising(error))
+    with pytest.raises(MoonrakerError) as query:
+        await client.server_info()
+    with pytest.raises(MoonrakerError) as command:
+        await client.run_gcode("G28")
+    assert (query.value.kind, command.value.kind) == (query_kind, command_kind)
+    assert "unreachable" not in command.value.message.lower()
+
+
+@pytest.mark.parametrize("status,message,kind", [
+    (401, "Unauthorized", "unauthorized"),
+    (403, "Forbidden", "unauthorized"),
+    (503, "Klippy Host not connected", "klippy_disconnected"),
+    (400, "Must home axis first: 1 2 3 [0]", "rejected"),
+    (400, "Printer is shutdown\nFIRMWARE_RESTART", "klippy_shutdown"),
+    (404, "Not Found", "not_found"),
+    (500, "boom", "server"),
+])
+async def test_each_error_answer_is_named(status, message, kind):
+    client = make_client(lambda r: httpx.Response(
+        status, json={"error": {"code": status, "message": message}}))
+    with pytest.raises(MoonrakerError) as caught:
+        await client.run_gcode("G28")
+    assert caught.value.kind == kind
+
+
+async def test_a_command_is_allowed_to_take_minutes_and_a_question_is_not():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen[request.url.path] = request.extensions["timeout"]
+        return httpx.Response(200, json={"result": {}})
+
+    client = make_client(handler)
+    await client.server_info()
+    await client.run_gcode("BED_MESH_CALIBRATE")
+    assert seen["/server/info"]["read"] <= 10
+    assert seen["/printer/gcode/script"]["read"] >= 1800
+    assert seen["/printer/gcode/script"]["connect"] <= 10     # a dead one is still quick
+
+
+async def test_a_lost_command_is_never_sent_twice():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        raise httpx.ReadTimeout("")
+
+    client = make_client(handler)
+    with pytest.raises(MoonrakerError):
+        await client.run_gcode("G28")
+    assert calls == ["/printer/gcode/script"]
+
+
+async def test_the_api_key_goes_in_moonrakers_header():
+    client = MoonrakerClient(MoonrakerConfig(api_key="k3y"))
+    assert client._headers()["X-Api-Key"] == "k3y"

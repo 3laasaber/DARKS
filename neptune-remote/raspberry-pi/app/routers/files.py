@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
+from ..errors import moonraker_http_error
 from ..deps import get_state
 from ..moonraker import MoonrakerError
 from ..gcode.preview import PreviewError, load_or_build_index, read_layer
@@ -213,7 +214,7 @@ async def gcode_metadata(
     try:
         metadata = await state.moonraker.metadata(path)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     metadata.setdefault("path", path)
     entry = _moonraker_entry(metadata)
 
@@ -504,7 +505,7 @@ async def gcode_thumbnail(
     try:
         data = await state.moonraker.thumbnail(path)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     media_type = "image/png" if path.lower().endswith(".png") else "image/jpeg"
     return Response(content=data, media_type=media_type, headers={"Cache-Control": "max-age=3600"})
 
@@ -528,7 +529,7 @@ async def upload_gcode(
     try:
         result = await state.moonraker.upload_gcode(name, content, start_print=start_print)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
 
     item = result.get("item") if isinstance(result, dict) else None
     path = str(item.get("path")) if isinstance(item, dict) else name
@@ -583,5 +584,5 @@ async def delete_gcode(
     try:
         await state.moonraker.delete_gcode(path)
     except MoonrakerError as exc:
-        raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise moonraker_http_error(exc) from exc
     return OKResponse(ok=True, message=f"Deleted {path}")

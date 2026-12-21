@@ -554,10 +554,11 @@ class PrinterSafetyEngine:
             self._add(
                 decision,
                 "probe_state_unknown",
-                Severity.WARNING,
+                Severity.BLOCKED,
                 "The probe state has not been read, so homing Z cannot be verified as safe.",
-                remedy="Run QUERY_PROBE first - the app does this automatically in the wizards.",
+                remedy="Read the probe first. If it cannot be read, check its wiring.",
             )
+            return
 
         if (
             context.config is not None
@@ -586,13 +587,16 @@ class PrinterSafetyEngine:
                 remedy="Add a [probe] or [bltouch] section, or use manual levelling.",
             )
             return
-        if context.probe_triggered is True:
+        if context.probe_triggered is not False:
+            unknown = context.probe_triggered is None
             self._add(
                 decision,
-                "probe_already_triggered",
+                "probe_state_unknown" if unknown else "probe_already_triggered",
                 Severity.BLOCKED,
-                "The probe is already triggered - probing would report a false result.",
-                remedy="Clear the probe trigger, then retry.",
+                "The probe could not be read."
+                if unknown
+                else "The probe is already triggered - probing would report a false result.",
+                remedy="Check the probe, then retry.",
             )
         if not context.all_homed:
             self._add(
