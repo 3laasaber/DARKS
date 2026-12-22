@@ -241,7 +241,7 @@ rather than producing a fake `.ipa`.
 
 ```bash
 cd raspberry-pi && python3 -m pytest -q          # 1460 passing
-python3 scripts/verify_project.py                # 51 project-wide checks
+python3 scripts/verify_project.py                # 60 project-wide checks
 ```
 
 The backend suite covers the happy paths and, deliberately, the failure paths:
@@ -255,7 +255,9 @@ that Arabic and English have identical key sets with matching format specifiers,
 that every localisation key used in code exists, and that no credential is
 committed.
 
-iOS unit tests live in `ios/NeptuneRemoteTests` and run from Xcode.
+iOS unit tests live in `ios/NeptuneRemoteTests`. CI runs them on an iPhone 17 Pro
+Max simulator (Xcode 26.5). One of them opens every screen on demo data, in both
+languages and both themes, on the smallest and the largest phone.
 
 ---
 

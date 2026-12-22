@@ -142,14 +142,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify
 
-      - name: Upload every screen, as the tests saw it
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: every-screen
-          path: /tmp/every-screen/*.jpg
-          if-no-files-found: warn
-          retention-days: 30
+      # A release asset, like the other screenshots: demo data only.
+      - name: Publish every screen, as the tests saw it
+        if: >-
+          always() && (github.event_name == 'push' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd /tmp && zip -q -r every-screen.zip every-screen
+          gh release upload screenshots-latest every-screen.zip --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Build the unsigned IPA
         run: bash ./scripts/build_unsigned_ipa.sh

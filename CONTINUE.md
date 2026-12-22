@@ -269,11 +269,35 @@ lands and CI must be checked after.
 
 ---
 
+### The overhaul (connection, calibration, safety)
+Full story with root causes: `neptune-remote/docs/OVERHAUL_REPORT_AR.md`.
+- **Never raise a motion timeout to "unreachable".** Moonraker holds
+  `/printer/gcode/script` until the G-code ends; motion uses its own wait and is
+  never sent twice. `app/moonraker.py` tells five faults apart.
+- **Calibration is one session** in `app/calibration/engine.py`, driven by
+  Klipper's status objects, not by console text. iOS: `Features/Calibration/*`,
+  `BedCalibrationStore`. Nothing bypasses a probe that is triggered or unread.
+- **Emergency stop** says "stopped" only after Klipper reports shutdown.
+- **Language.** The app sends `Accept-Language`; `app/i18n.py` translates every
+  JSON answer both ways from `app/locales/{en,ar}.json`. A new Arabic sentence
+  on the Pi needs a line in `en.json` or `tests/test_i18n.py` fails.
+- **Sheets:** `.appSheet` / `.appCover`, never `.sheet`; iOS gives a sheet the
+  phone's direction, not the app's. `verify_project.py` enforces it.
+- **Colour:** text on a filled accent is `Theme.onAccent`; status colours are
+  darker in light mode. `PresentationTests` measures the contrast.
+- **Units and times** go through `Format` (`unit`, `time`, `duration`).
+- `raspberry-pi/backup.sh` (and `--restore`); `install.sh` runs it first.
+- CI is `macos-26`, Xcode 26.5. `screenshots-latest/every-screen.zip` holds a
+  picture of all 63 screens the tests open.
+
+---
+
 ## Current state
 
-- Backend: **1318 tests passing**.
-- iOS: ~350 test methods; CI green on every push since the design pass.
-- No known Critical or High defects outstanding.
+- Backend: **1460 tests passing**.
+- iOS: over 400 tests; see the last CI run for the exact count.
+- **Nothing in the overhaul has touched the real printer.** The ordered list of
+  what to try is at the end of `docs/OVERHAUL_REPORT_AR.md`.
 
 ---
 
@@ -304,7 +328,7 @@ to the user's own machine.
 
 **Waiting on the user's machine (blocks a first successful print):**
 1. Install the generated `printer.cfg`, then `FIRMWARE_RESTART`.
-2. المعايرة ← فحص البروب - never been run, and the probe has never been tested.
+2. The probe check, by hand, before any homing.
 3. Level the bed screws with the numbers that screen gives.
 4. A small test print.
 
