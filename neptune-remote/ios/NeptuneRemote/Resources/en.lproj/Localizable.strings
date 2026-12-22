@@ -2352,6 +2352,9 @@
 "search.nothing" = "Nothing found";
 "cost.print_time" = "Print time";
 "demo.console" = "Demo mode active - no printer is connected";
+"insights.empty" = "Not enough prints yet";
+"insights.empty.hint" = "After a few prints with the same material and settings, this shows what works for you.";
+"timelapse.macro.failed" = "Could not get the macro from the Pi.";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";

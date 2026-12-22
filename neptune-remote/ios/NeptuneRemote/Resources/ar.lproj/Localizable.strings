@@ -2351,6 +2351,9 @@
 "search.nothing" = "مفيش نتايج";
 "cost.print_time" = "وقت الطباعة";
 "demo.console" = "الوضع التجريبي شغال - مفيش طابعة متوصلة";
+"insights.empty" = "لسه مفيش كفاية طبعات";
+"insights.empty.hint" = "لما تخلص كام طبعة بنفس الخامة والإعدادات، هنا هيظهر إيه اللي بينجح معاك.";
+"timelapse.macro.failed" = "مقدرناش نجيب الماكرو من الراسبيري.";
 "srv.not_checked" = "ماتفحصش";
 "srv.unreachable" = "مش بيرد";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "اتأكد إن الراسبيري باي شغال ومونريكر شغال.";

@@ -227,6 +227,7 @@ struct VideosView: View {
 /// printer.cfg - it only tells you what to add if you want layer-based frames.
 struct TimelapseSettingsView: View {
     @EnvironmentObject private var media: MediaStore
+    @State private var isLoading = true
 
     var body: some View {
         ScrollView {
@@ -240,7 +241,9 @@ struct TimelapseSettingsView: View {
                 }
                 .card()
 
-                if media.timelapseMacro.isEmpty {
+                if media.timelapseMacro.isEmpty, !isLoading {
+                    ErrorBanner(message: L.t("timelapse.macro.failed"), onRetry: { Task { await load() } })
+                } else if media.timelapseMacro.isEmpty {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
@@ -269,7 +272,7 @@ struct TimelapseSettingsView: View {
                     )
                     InfoRow(
                         titleKey: "vision.interval",
-                        value: "\(media.timelapse.intervalSeconds) s"
+                        value: Format.duration(TimeInterval(media.timelapse.intervalSeconds))
                     )
                 }
                 .card()
@@ -279,6 +282,12 @@ struct TimelapseSettingsView: View {
         .background(Theme.pageFill)
         .navigationTitle(L.t("timelapse.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await media.loadTimelapseMacro() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        isLoading = true
+        await media.loadTimelapseMacro()
+        isLoading = false
     }
 }

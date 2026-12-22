@@ -110,7 +110,7 @@ struct IdeaFinderView: View {
             }
 
             SectionHeader("ideas.time", systemImage: "clock")
-            HStack(spacing: 8) {
+            FlowRow(spacing: 8) {
                 ForEach(timeOptions, id: \.labelKey) { option in
                     chip(titleKey: option.labelKey, icon: "timer", selected: maxSeconds == option.seconds) {
                         maxSeconds = option.seconds
@@ -119,7 +119,7 @@ struct IdeaFinderView: View {
             }
 
             SectionHeader("ideas.material", systemImage: "circle.hexagongrid")
-            HStack(spacing: 8) {
+            FlowRow(spacing: 8) {
                 chip(titleKey: "ideas.material.any", icon: "square.grid.2x2", selected: material == nil) {
                     material = nil
                 }

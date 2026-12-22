@@ -8,12 +8,23 @@ import SwiftUI
 /// that reason, and the UI has to respect it rather than compute one itself.
 struct InsightsView: View {
     @EnvironmentObject private var calibration: CalibrationStore
+    @State private var isLoading = true
 
     var body: some View {
         List {
             if calibration.learning.insights.isEmpty {
                 Section {
-                    ProgressView().frame(maxWidth: .infinity)
+                    if isLoading {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if let error = calibration.lastError {
+                        ErrorBanner(message: error.localizedDescription, onRetry: { Task { await load() } })
+                    } else {
+                        EmptyStateView(
+                            titleKey: "insights.empty",
+                            messageKey: "insights.empty.hint",
+                            systemImage: "chart.bar.xaxis"
+                        )
+                    }
                 }
             }
 
@@ -55,8 +66,14 @@ struct InsightsView: View {
         }
         .navigationTitle(L.t("insights.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await calibration.loadLearning() }
-        .refreshable { await calibration.loadLearning() }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        isLoading = true
+        await calibration.loadLearning()
+        isLoading = false
     }
 
     private func insightRow(_ insight: LearnedInsight) -> some View {
