@@ -158,6 +158,9 @@ final class NotificationManager: NSObject, ObservableObject {
         // than no version.
         case .autoPowerOff, .autoPowerOffFailed, .aiPauseFailed, .safetyBlocked:
             return true
+        // Nor this: it is the only sign that the copies have stopped.
+        case .backupFailed:
+            return true
         }
     }
 
