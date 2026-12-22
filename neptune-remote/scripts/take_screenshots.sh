@@ -16,7 +16,7 @@ DEVICE="${SCREENSHOT_DEVICE:-iPhone 17 Pro Max}"
 BUNDLE="com.neptune.remote"
 DERIVED="build/screenshots-derived"
 
-SCREENS=(home-printing printing home home-simple library files more queue alerts slice settings setup business orders order accounts production invoice calibration z-offset z-review screws mesh control temperature diagnostics doctor filament)
+SCREENS=(home-printing printing home home-simple library files more queue alerts slice settings setup business orders order accounts production invoice calibration z-offset z-review screws mesh bed-mesh heaters control temperature diagnostics doctor filament)
 LANGS=(ar en)
 APPEARANCES=(dark light)
 

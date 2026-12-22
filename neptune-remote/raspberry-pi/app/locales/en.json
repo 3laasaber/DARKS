@@ -10,7 +10,7 @@
  "اعمل معايرة التدفق (Flow) من صفحة المعايرة.": "Run a flow calibration from the calibration screen.",
  "حرارة النوزل مش ثابتة": "The nozzle temperature is not steady",
  "الحرارة بتتأرجح حوالي ±{}° حوالين الهدف. Klipper بيوقف الطباعة في حالة الانفلات الحراري بس، والتأرجح البطيء ده بيعدّي من غير ما حد ياخد باله — وهو بيأثر على شكل السطح.": "The temperature swings about ±{}° around the target. Klipper only stops a print for a thermal runaway, so a slow swing like this goes unnoticed - and it shows on the surface.",
- "شوف سلك الثيرمستور مربوط كويس ومش بيتحرك مع الحركة، وبعدين اعمل PID_CALIBRATE HEATER=extruder TARGET=210 وSAVE_CONFIG.": "Check that the thermistor wire is secure and does not move with the head, then run PID_CALIBRATE HEATER=extruder TARGET=210 and SAVE_CONFIG.",
+ "شوف سلك الثيرمستور مربوط كويس ومش بيتحرك مع الحركة، وبعدين اعمل معايرة الحرارة من شاشة المعايرة في التطبيق.": "Check that the thermistor wire is secure and does not move with the head, then run the heater calibration from the app's calibration screen.",
  "النوزل مش واصل للحرارة المطلوبة": "The nozzle is not reaching its temperature",
  "النوزل قاعد {}° تحت الهدف في المتوسط أثناء الطباعة. السخان بيخسر المعركة — غالبًا مروحة التبريد مسلطة عليه، أو في هوا بارد، أو الكارتريدج بيضعف.": "The nozzle has averaged {}° below target during the print. The heater is losing: usually the part fan blows on it, there is a cold draught, or the cartridge is weakening.",
  "اتأكد إن سيليكون النوزل (الجورب) موجود ومظبوط، وإن مروحة التبريد مش بتضرب على البلوك نفسه.": "Check that the silicone sock is on and seated, and that the part fan does not blow on the heater block itself.",

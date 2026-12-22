@@ -30,6 +30,11 @@ struct CalibrationHubView: View {
                 }
                 .buttonStyle(.plain)
 
+                NavigationLink { CalibrationWizardView(kind: .pid) } label: {
+                    row("calib.kind.pid", "calib.kind.pid.subtitle", CalibrationSession.Kind.pid.icon).card()
+                }
+                .buttonStyle(.plain)
+
                 SectionHeader("calibration.motion", systemImage: "move.3d")
                 ForEach(doctor.workflowOptions) { option in
                     Button {

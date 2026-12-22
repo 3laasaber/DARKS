@@ -381,7 +381,7 @@ class AnomalyDetector:
             },
             suggestion_ar=(
                 "شوف سلك الثيرمستور مربوط كويس ومش بيتحرك مع الحركة، "
-                "وبعدين اعمل PID_CALIBRATE HEATER=extruder TARGET=210 وSAVE_CONFIG."
+                "وبعدين اعمل معايرة الحرارة من شاشة المعايرة في التطبيق."
             ),
         )
 

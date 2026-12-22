@@ -80,6 +80,23 @@ profile id it invented. `SliceProfileMapper` matches your choice against the
 profiles `/api/profiles` actually reported, falling back through progressively
 looser matches and finally to a profile that definitely exists.
 
+## Bed mesh
+
+Klipper has not loaded a saved mesh by itself since 2023, and the bundled
+start code never asked for one, so a measured bed reached no print. The bed mesh
+screen now has a choice, off until you make it:
+
+| Choice | What the sliced file does after `G28` |
+| --- | --- |
+| Off | nothing; the file is left as the slicer wrote it |
+| Saved mesh | `BED_MESH_PROFILE LOAD=` the stored profile |
+| Only where the part goes | measures the first layer's area plus 5 mm, inside `mesh_min`/`mesh_max`, with the nozzle at 150° so it does not drip, then clears that mesh at the end |
+
+The area is written out in the file, so this needs neither `ADAPTIVE=1` nor
+`[exclude_object]`. A file whose start code is a macro is left alone, and the
+slice result says so. If the printer is offline while slicing, the file is left
+alone too.
+
 ## Progress
 
 `/api/slice` returns a job id immediately. Progress arrives two ways:

@@ -39,9 +39,11 @@ extension BackendClient {
         var expected: String?
         var profile: String?
         var offsetTrusted: Bool?
+        var heater: String?
+        var target: Double?
 
         enum CodingKeys: String, CodingKey {
-            case supervised, delta, confirm, expected, profile
+            case supervised, delta, confirm, expected, profile, heater, target
             case offsetTrusted = "offset_trusted"
         }
     }
@@ -113,6 +115,18 @@ extension BackendClient {
             MeshReport.self, path: "calibration/mesh/profile", method: "POST",
             body: try await http.encodeBody(Payload(action: action, name: name)),
             timeout: 30
+        )
+    }
+
+    func printMesh() async throws -> PrintMeshReport {
+        try await decode(PrintMeshReport.self, path: "calibration/print-mesh", timeout: 25)
+    }
+
+    func setPrintMesh(_ mode: String) async throws -> PrintMeshReport {
+        struct Payload: Encodable { let mode: String }
+        return try await decode(
+            PrintMeshReport.self, path: "calibration/print-mesh", method: "PUT",
+            body: try await http.encodeBody(Payload(mode: mode)), timeout: 25
         )
     }
 

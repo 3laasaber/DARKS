@@ -85,12 +85,13 @@ struct WizardButton: View {
 /// remembered between sessions: it is a statement about right now.
 struct PresenceCard: View {
     @Binding var isPresent: Bool
+    var messageKey = "calib.presence.body"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(L.t("calib.presence.title"), systemImage: "figure.stand")
                 .font(.headline)
-            Text(localized: "calib.presence.body")
+            Text(localized: messageKey)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

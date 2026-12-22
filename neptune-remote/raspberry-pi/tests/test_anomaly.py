@@ -182,7 +182,8 @@ class TestHeaterStability:
         finding = find(det.evaluate(), "nozzle_unstable")
         assert finding is not None
         assert finding.evidence["wobble_c"] == pytest.approx(4.0, abs=0.5)
-        assert "PID_CALIBRATE" in finding.suggestion_ar
+        # The guided one in the app, not a command to type.
+        assert "معايرة الحرارة" in finding.suggestion_ar
 
     def test_the_heat_up_ramp_is_not_instability(self):
         """Every print starts cold. Counting the ramp would flag all of them."""

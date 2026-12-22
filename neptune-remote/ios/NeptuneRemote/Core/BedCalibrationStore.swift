@@ -16,6 +16,7 @@ final class BedCalibrationStore: ObservableObject {
     @Published private(set) var readiness: [Kind: CalibrationReadiness] = [:]
     @Published private(set) var liveZ: LiveZ?
     @Published private(set) var mesh: MeshReport?
+    @Published private(set) var printMesh: PrintMeshReport?
 
     /// A tap is on its way to the Pi. Buttons are off until it is answered.
     @Published private(set) var isSending = false
@@ -268,6 +269,26 @@ final class BedCalibrationStore: ObservableObject {
                 return
             }
             mesh = try await printer.backend.meshProfile(action, name: name)
+        }
+    }
+
+    /// An older Pi has no such setting, so its absence hides the card and is
+    /// not an error on a screen that otherwise works.
+    func loadPrintMesh() async {
+        if settings.demoMode {
+            printMesh = demo.printMesh
+            return
+        }
+        printMesh = try? await printer.backend.printMesh()
+    }
+
+    func setPrintMesh(_ mode: String) async {
+        await deliver {
+            if settings.demoMode {
+                printMesh = demo.setPrintMesh(mode)
+                return
+            }
+            printMesh = try await printer.backend.setPrintMesh(mode)
         }
     }
 

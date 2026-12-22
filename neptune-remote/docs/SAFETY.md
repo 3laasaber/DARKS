@@ -55,11 +55,17 @@ the app follows your machine.
 
 ## Guided workflows
 
-Z offset, bed screws and bed mesh are calibration sessions, in
+Z offset, bed screws, bed mesh and heater PID are calibration sessions, in
 `app/calibration/engine.py`. One at a time, never during a print, each step
 waiting for Klipper's own state to confirm the one before. A phone that locks,
 loses Wi-Fi or quits comes back to the same session. If the connection to the
 printer drops, nothing more is sent.
+
+The heater test (`PID_CALIBRATE`) moves nothing, but Klipper takes no order
+while it runs: an abort waits until it ends, and only the emergency stop cuts
+the heat at once. The app says so before and during. Targets are capped below
+the heater's own `max_temp`, and a heater whose limit cannot be read is not
+offered.
 
 `app/doctor/workflows.py` drives the rest:
 

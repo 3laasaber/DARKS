@@ -258,11 +258,18 @@ def server_named_keys() -> dict[str, list[str]]:
 
     checks = sorted(set(re.findall(r'\badd\("([a-z_]+)"', (app / "calibration" / "engine.py").read_text("utf-8"))))
     # Checks that can only warn are explained under `calib.warn.` instead.
-    only_warn = {"safe_home", "cold", "unsaved"}
+    only_warn = {"safe_home", "cold", "unsaved", "nozzle_clear"}
     kinds = re.search(r"class FailureKind.*?(?=\n@|\nclass |\Z)", (app / "moonraker.py").read_text("utf-8"), re.S)
     safety = (app / "safety" / "engine.py").read_text("utf-8")
     return {
         "calib.": after("calib."),
+        # Its refusals, plus every way a finished file can come out without one.
+        "print_mesh.": sorted(
+            set(re.findall(
+                r'"(no_[a-z_]+|macro_start|already|round_bed|reference_index)"',
+                (app / "slicer" / "bed_mesh.py").read_text("utf-8"),
+            ))
+        ) + ["offline", "failed", "unknown"],
         "calib.check.": [f"{c}.title" for c in checks] + [c for c in checks if c not in only_warn],
         "conn.": sorted(set(re.findall(r'= "([a-z_]+)"', kinds.group(0)))) + after("conn."),
         "safety.": sorted(set(re.findall(r'_add\(\s*decision,\s*"([a-z_]+)"', safety))),
@@ -503,19 +510,25 @@ def check_localization() -> None:
         ],
         "calib.kind.": [
             name + suffix
-            for name in ("screws", "bed_screws", "z_offset", "mesh", "z_apply")
+            for name in ("screws", "bed_screws", "z_offset", "mesh", "z_apply", "pid")
             for suffix in ("", ".subtitle")
         ],
         "calib.prep.": [
-            f"{name}.{n}" for name in ("screws", "bed_screws", "z_offset", "mesh") for n in (1, 2, 3)
+            f"{name}.{n}" for name in ("screws", "bed_screws", "z_offset", "mesh", "pid") for n in (1, 2, 3)
         ],
         "calib.busy.": [
             "checking", "homing", "probing", "moving", "accepting", "raising", "measuring",
-            "saving", "restarting", "verifying", "finishing", "aborting",
+            "saving", "restarting", "verifying", "finishing", "aborting", "aborting.pid", "tuning",
         ],
-        "calib.done.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply"],
-        "calib.missing.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply", "title"],
-        "calib.warn.": ["safe_home", "cold", "unsaved"],
+        "calib.done.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply", "pid"],
+        "calib.missing.": ["screws", "bed_screws", "z_offset", "mesh", "z_apply", "pid", "title"],
+        "calib.warn.": ["safe_home", "cold", "unsaved", "nozzle_clear"],
+        "calib.heater.": ["extruder", "heater_bed"],
+        "calib.pid.target.note.": ["extruder", "heater_bed"],
+        "calib.pid.running.": ["1", "2", "3"],
+        "print_mesh.mode.": [
+            mode + suffix for mode in ("off", "saved", "adaptive") for suffix in ("", ".detail")
+        ],
         "screws.measure.": ["1", "2", "3"],
         "mesh.measure.": ["1", "2", "3"],
         "calibration.state.": ["done", "missing", "unknown", "not_applicable"],

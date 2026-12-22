@@ -92,9 +92,11 @@
 		D002C5D05315A24B0AA5CD71 /* BedMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BedMapView.swift"; sourceTree = "<group>"; };
 		C40B7E3EB49E58A94E2FE4A3 /* CalibrationComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalibrationComponents.swift"; sourceTree = "<group>"; };
 		6A0A6DA82DFDC0243796B5D2 /* CalibrationWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalibrationWizardView.swift"; sourceTree = "<group>"; };
+		0452B2B25275A6AC74B060C1 /* HeaterTuningPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HeaterTuningPanel.swift"; sourceTree = "<group>"; };
 		F0D7F3159E702B16A5587198 /* LiveZCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LiveZCard.swift"; sourceTree = "<group>"; };
 		55960C5D3453AA6F9F417B4E /* MeshSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeshSurfaceView.swift"; sourceTree = "<group>"; };
 		20A7E25374BD2F1E7A6EF247 /* MeshViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeshViews.swift"; sourceTree = "<group>"; };
+		4907BC85FB80957AA5B0467F /* PrintMeshCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrintMeshCard.swift"; sourceTree = "<group>"; };
 		D06FAD0EDD1E65D1CC21E484 /* ScrewsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScrewsPanel.swift"; sourceTree = "<group>"; };
 		4F4C968263820E9066DA466A /* ZOffsetPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ZOffsetPanel.swift"; sourceTree = "<group>"; };
 		9C28A57EFCE55414712A76B0 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CameraView.swift"; sourceTree = "<group>"; };
@@ -416,9 +418,11 @@
 				D002C5D05315A24B0AA5CD71 /* BedMapView.swift */,
 				C40B7E3EB49E58A94E2FE4A3 /* CalibrationComponents.swift */,
 				6A0A6DA82DFDC0243796B5D2 /* CalibrationWizardView.swift */,
+				0452B2B25275A6AC74B060C1 /* HeaterTuningPanel.swift */,
 				F0D7F3159E702B16A5587198 /* LiveZCard.swift */,
 				55960C5D3453AA6F9F417B4E /* MeshSurfaceView.swift */,
 				20A7E25374BD2F1E7A6EF247 /* MeshViews.swift */,
+				4907BC85FB80957AA5B0467F /* PrintMeshCard.swift */,
 				D06FAD0EDD1E65D1CC21E484 /* ScrewsPanel.swift */,
 				4F4C968263820E9066DA466A /* ZOffsetPanel.swift */,
 			);
@@ -831,9 +835,11 @@
 		B0BE4EFE80801D34E1677580 /* BedMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D002C5D05315A24B0AA5CD71 /* BedMapView.swift */; };
 		DE8FDADCF0EAFFA1C2657D7C /* CalibrationComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40B7E3EB49E58A94E2FE4A3 /* CalibrationComponents.swift */; };
 		4C619AFC11A99E42701BEAC9 /* CalibrationWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0A6DA82DFDC0243796B5D2 /* CalibrationWizardView.swift */; };
+		D3842A4155F60C2B6BCF89B8 /* HeaterTuningPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0452B2B25275A6AC74B060C1 /* HeaterTuningPanel.swift */; };
 		B60239050DEE64B3B7CC1739 /* LiveZCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0D7F3159E702B16A5587198 /* LiveZCard.swift */; };
 		7BE962242E14E15323E9CF1C /* MeshSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55960C5D3453AA6F9F417B4E /* MeshSurfaceView.swift */; };
 		56C8B0C646EBBC970101F637 /* MeshViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20A7E25374BD2F1E7A6EF247 /* MeshViews.swift */; };
+		1F67D025AD076BB18FA0A53E /* PrintMeshCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4907BC85FB80957AA5B0467F /* PrintMeshCard.swift */; };
 		6987A7AC4D039BC6674EAFA7 /* ScrewsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06FAD0EDD1E65D1CC21E484 /* ScrewsPanel.swift */; };
 		269E7F60D069FFF560832627 /* ZOffsetPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4C968263820E9066DA466A /* ZOffsetPanel.swift */; };
 		9922596F25CFD7DB252D4ED6 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C28A57EFCE55414712A76B0 /* CameraView.swift */; };
@@ -1053,9 +1059,11 @@
 				B0BE4EFE80801D34E1677580 /* BedMapView.swift in Sources */,
 				DE8FDADCF0EAFFA1C2657D7C /* CalibrationComponents.swift in Sources */,
 				4C619AFC11A99E42701BEAC9 /* CalibrationWizardView.swift in Sources */,
+				D3842A4155F60C2B6BCF89B8 /* HeaterTuningPanel.swift in Sources */,
 				B60239050DEE64B3B7CC1739 /* LiveZCard.swift in Sources */,
 				7BE962242E14E15323E9CF1C /* MeshSurfaceView.swift in Sources */,
 				56C8B0C646EBBC970101F637 /* MeshViews.swift in Sources */,
+				1F67D025AD076BB18FA0A53E /* PrintMeshCard.swift in Sources */,
 				6987A7AC4D039BC6674EAFA7 /* ScrewsPanel.swift in Sources */,
 				269E7F60D069FFF560832627 /* ZOffsetPanel.swift in Sources */,
 				9922596F25CFD7DB252D4ED6 /* CameraView.swift in Sources */,

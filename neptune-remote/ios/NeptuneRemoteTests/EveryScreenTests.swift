@@ -42,6 +42,8 @@ final class EveryScreenTests: XCTestCase {
         ("ZOffset", { AnyView(CalibrationWizardView(kind: .zOffset)) }),
         ("Screws", { AnyView(CalibrationWizardView(kind: .screws)) }),
         ("Mesh", { AnyView(CalibrationWizardView(kind: .mesh)) }),
+        ("HeaterTuning", { AnyView(CalibrationWizardView(kind: .pid)) }),
+        ("BedMesh", { AnyView(BedMeshScreen()) }),
         ("ConfigVersions", { AnyView(ConfigVersionsView()) }),
         ("FixMyPrinter", { AnyView(FixMyPrinterView()) }),
         ("PrinterHealth", { AnyView(PrinterHealthView()) }),

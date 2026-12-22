@@ -1068,6 +1068,177 @@ enum SessionFixtures {
     }
     """#
 
+    static let pidReview = #"""
+    {
+     "abort_requested": false,
+     "actions": [
+      "save",
+      "tune",
+      "discard",
+      "abort"
+     ],
+     "busy": "",
+     "data": {
+      "bounds": {
+       "max_x": 330.0,
+       "max_y": 330.0,
+       "max_z": 400.0,
+       "min_x": -6.0,
+       "min_y": -14.0,
+       "min_z": -2.0
+      },
+      "confirm_token": "extruder=24.512,1.311,114.581;heater_bed=66.112,0.981,1114.200",
+      "heaters": [
+       {
+        "control": "pid",
+        "id": "extruder",
+        "max_target": 250,
+        "min_target": 170,
+        "pid": {
+         "kd": 114.0,
+         "ki": 1.08,
+         "kp": 22.2
+        },
+        "target": 210
+       },
+       {
+        "control": "watermark",
+        "id": "heater_bed",
+        "max_target": 100,
+        "min_target": 40,
+        "pid": null,
+        "target": 60
+       }
+      ],
+      "probe": {
+       "section": "probe",
+       "x_offset": -28.0,
+       "y_offset": 20.0,
+       "z_offset": 2.15
+      },
+      "review": {
+       "also_saved": [],
+       "section": "extruder, heater_bed"
+      },
+      "tuned": [
+       {
+        "control": "pid",
+        "id": "extruder",
+        "new": {
+         "kd": 114.581,
+         "ki": 1.311,
+         "kp": 24.512
+        },
+        "old": {
+         "kd": 114.0,
+         "ki": 1.08,
+         "kp": 22.2
+        },
+        "seconds": 0,
+        "target": 210
+       },
+       {
+        "control": "watermark",
+        "id": "heater_bed",
+        "new": {
+         "kd": 1114.2,
+         "ki": 0.981,
+         "kp": 66.112
+        },
+        "old": null,
+        "seconds": 0,
+        "target": 60
+       }
+      ],
+      "tuning": null,
+      "warnings": []
+     },
+     "error": null,
+     "finished": false,
+     "id": "session",
+     "kind": "pid",
+     "phase": "review",
+     "revision": 8,
+     "started_at": 1000.0,
+     "supervised": true,
+     "updated_at": 1000.0
+    }
+    """#
+
+    static let pidReadiness = #"""
+    {
+     "bounds": {
+      "max_x": 330.0,
+      "max_y": 330.0,
+      "max_z": 400.0,
+      "min_x": -6.0,
+      "min_y": -14.0,
+      "min_z": -2.0
+     },
+     "checks": [
+      {
+       "id": "moonraker",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "klipper",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "not_printing",
+       "state": "ok",
+       "values": {
+        "state": "standby"
+       }
+      },
+      {
+       "id": "no_other_tool",
+       "state": "ok",
+       "values": {
+        "tool": ""
+       }
+      },
+      {
+       "id": "heaters",
+       "state": "ok",
+       "values": {}
+      }
+     ],
+     "heaters": [
+      {
+       "control": "pid",
+       "id": "extruder",
+       "max_target": 250,
+       "min_target": 170,
+       "pid": {
+        "kd": 114.0,
+        "ki": 1.08,
+        "kp": 22.2
+       },
+       "target": 210
+      },
+      {
+       "control": "watermark",
+       "id": "heater_bed",
+       "max_target": 100,
+       "min_target": 40,
+       "pid": null,
+       "target": 60
+      }
+     ],
+     "kind": "pid",
+     "probe": {
+      "section": "probe",
+      "x_offset": -28.0,
+      "y_offset": 20.0,
+      "z_offset": 2.15
+     },
+     "ready": true
+    }
+    """#
+
     static let readiness = #"""
     {
      "bounds": {
@@ -1126,15 +1297,6 @@ enum SessionFixtures {
        "id": "safe_home",
        "state": "ok",
        "values": {}
-      },
-      {
-       "id": "unsaved",
-       "state": "warn",
-       "values": {
-        "sections": [
-         "bed_mesh default"
-        ]
-       }
       }
      ],
      "kind": "screws",

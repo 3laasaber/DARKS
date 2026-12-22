@@ -870,6 +870,16 @@ struct SliceResultView: View {
                             .card()
                     }
 
+                    if let mesh = job.bedMesh {
+                        Label(mesh.summary, systemImage: mesh.applied
+                            ? "square.grid.3x3.topleft.filled" : "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(mesh.applied ? Theme.printing : Theme.paused)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card()
+                    }
+
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeader("slicer.details", systemImage: "info.circle")
                         InfoRow(titleKey: "slicer.engine", value: job.engine)

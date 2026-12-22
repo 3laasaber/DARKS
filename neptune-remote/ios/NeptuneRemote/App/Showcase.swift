@@ -57,7 +57,7 @@ enum Showcase {
     enum Route: Hashable {
         case queue, alerts, slice, printing
         case business, orders, order, accounts, production, invoice
-        case calibration, zOffset, zReview, screws, mesh, control, temperature, diagnostics, doctor, filament
+        case calibration, zOffset, zReview, screws, mesh, bedMesh, heaters, control, temperature, diagnostics, doctor, filament
     }
 
     static func destination(for screen: String) -> Destination {
@@ -82,6 +82,8 @@ enum Showcase {
         case "z-review": return .pushed(.zReview)
         case "screws": return .pushed(.screws)
         case "mesh": return .pushed(.mesh)
+        case "bed-mesh": return .pushed(.bedMesh)
+        case "heaters": return .pushed(.heaters)
         case "control": return .pushed(.control)
         case "temperature": return .pushed(.temperature)
         case "diagnostics": return .pushed(.diagnostics)
@@ -175,6 +177,8 @@ extension View {
             case .zReview: ShowcaseCalibration(kind: .zOffset, moment: "review")
             case .screws: ShowcaseCalibration(kind: .screws, moment: "measured")
             case .mesh: ShowcaseCalibration(kind: .mesh, moment: "measured")
+            case .bedMesh: BedMeshScreen()
+            case .heaters: ShowcaseCalibration(kind: .pid, moment: "review")
             case .control: ControlView()
             case .temperature:
                 TemperatureView().navigationTitle(L.t("control.section.temperature")).navigationBarTitleDisplayMode(.inline)

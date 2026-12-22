@@ -298,8 +298,8 @@ struct BedMeshScreen: View {
         .background(Theme.pageFill)
         .navigationTitle(L.t("bedmesh.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await store.loadMesh() }
-        .task { await store.loadMesh() }
+        .refreshable { await load() }
+        .task { await load() }
         .confirmationDialog(
             L.t("mesh.remove.confirm", removing ?? ""),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -313,6 +313,12 @@ struct BedMeshScreen: View {
         } message: {
             Text(localized: "mesh.remove.message")
         }
+    }
+
+    private func load() async {
+        async let mesh: Void = store.loadMesh()
+        async let prints: Void = store.loadPrintMesh()
+        _ = await (mesh, prints)
     }
 
     @ViewBuilder
@@ -342,6 +348,7 @@ struct BedMeshScreen: View {
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
             }
             .buttonStyle(.plain)
+            if let prints = store.printMesh { PrintMeshCard(report: prints) }
             if !report.pending.isEmpty {
                 InstructionRow(
                     systemImage: "exclamationmark.triangle.fill", textKey: "mesh.pending", tint: Theme.paused

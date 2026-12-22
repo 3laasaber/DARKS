@@ -983,6 +983,8 @@ struct SliceJob: Decodable, Identifiable, Equatable {
     /// the same reason as on BackendGCodeFile - read `colorChanges`.
     let storedColorChanges: [ColorChange]?
     let engine: String
+    /// Nil when no mesh was asked for, or the Pi is older than the setting.
+    var bedMesh: PrintMeshOutcome? = nil
 
     var colorChanges: [ColorChange] { storedColorChanges ?? [] }
 
@@ -993,6 +995,7 @@ struct SliceJob: Decodable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, status, progress, stage, error, logs, stats, engine
         case storedColorChanges = "color_changes"
+        case bedMesh = "bed_mesh"
         case modelID = "model_id"
         case modelFilename = "model_filename"
         case outputFilename = "output_filename"

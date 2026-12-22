@@ -18,6 +18,12 @@ final class DemoCalibration {
             .init(name: "petg", active: false, mesh: DemoBed.reading(scale: 0.7, profile: "petg")),
         ], pending: []
     )
+    private(set) var printMesh = PrintMeshReport(
+        mode: "adaptive", online: true,
+        options: ["off", "saved", "adaptive"].map { .init(mode: $0, problem: "") },
+        profile: "default", rangeMM: DemoBed.reading(scale: 1).rangeMM,
+        native: .init(klipper: true, excludeObject: true, line: "BED_MESH_CALIBRATE ADAPTIVE=1 ADAPTIVE_MARGIN=5")
+    )
     private var screwRound = 0
 
     // MARK: - Session
@@ -33,6 +39,8 @@ final class DemoCalibration {
             data.thread = DemoBed.thread
         case .mesh:
             data.previous = DemoBed.reading(scale: 1.6)
+        case .pid:
+            data.heaters = DemoBed.heaters
         default: break
         }
         return CalibrationSession(
@@ -129,6 +137,13 @@ final class DemoCalibration {
             next.data.profile = parameters.profile ?? "default"
             next.data.confirmToken = "demo"
             next.phase = "measured"
+        case (.pid, "tune"):
+            guard let heater = DemoBed.heaters.first(where: { $0.id == parameters.heater }) else {
+                throw APIError.keyed(key: "calib.bad_target", detail: "", values: [:])
+            }
+            next.data.tuning = .init(heater: heater.id, target: parameters.target ?? heater.target)
+            await work("tuning", 3)
+            next = Self.tuned(next, heater, target: next.data.tuning?.target ?? heater.target)
         case (_, "save"):
             await work("saving", 0.8)
             await work("restarting", 1.4)
@@ -160,8 +175,26 @@ final class DemoCalibration {
         case .screws: table = ["prepare": ["measure"], "measured": ["measure", "finish"]]
         case .bedScrews: table = ["prepare": ["begin"], "adjust": ["screw_ok", "screw_adjusted"]]
         case .mesh: table = ["prepare": ["measure"], "measured": ["save", "measure", "discard"]]
+        case .pid: table = ["prepare": ["tune"], "review": ["save", "tune", "discard"]]
         }
         return (table[phase] ?? []) + ["abort"]
+    }
+
+    private static func tuned(
+        _ session: CalibrationSession, _ heater: Heater, target: Double
+    ) -> CalibrationSession {
+        var next = session
+        let old = heater.pid ?? PIDTerms(kp: 20, ki: 1, kd: 100)
+        let row = TunedHeater(
+            id: heater.id, target: target, old: heater.pid,
+            new: PIDTerms(kp: old.kp * 1.11, ki: old.ki * 0.94, kd: old.kd * 1.17), seconds: 214
+        )
+        next.data.tuning = nil
+        next.data.tuned = (next.data.tuned ?? []).filter { $0.id != heater.id } + [row]
+        next.data.review = .init(section: heater.id, alsoSaved: [])
+        next.data.confirmToken = "demo"
+        next.phase = "review"
+        return next
     }
 
     private static func setHeight(_ session: inout CalibrationSession, _ value: Double) {
@@ -214,6 +247,9 @@ final class DemoCalibration {
             session.data.previous = DemoBed.reading(scale: 1.6)
             session.data.mesh = DemoBed.reading(scale: 1)
             session.data.profile = "default"
+        case .pid:
+            session.data.heaters = DemoBed.heaters
+            if phase == "review" { return tuned(session, DemoBed.heaters[0], target: 210) }
         }
         return session
     }
@@ -232,6 +268,11 @@ final class DemoCalibration {
         )
         session.data.liveOffset = liveZ.offset
         return Self.reviewing(session, proposed: 1.425 - (liveZ.offset ?? 0))
+    }
+
+    func setPrintMesh(_ mode: String) -> PrintMeshReport {
+        printMesh.mode = mode
+        return printMesh
     }
 
     func meshProfile(_ action: String, name: String) -> MeshReport {
@@ -255,6 +296,17 @@ final class DemoCalibration {
 enum DemoBed {
     static let bounds = BedBounds(minX: 0, maxX: 330, minY: 0, maxY: 330, minZ: -2, maxZ: 400)
     static let thread = ScrewThread(name: "CW-M4", size: "M4", pitchMM: 0.7, clockwiseRaisesBed: true)
+
+    static let heaters = [
+        Heater(
+            id: "extruder", control: "pid", pid: PIDTerms(kp: 24.522, ki: 1.397, kd: 107.569),
+            minTarget: 150, maxTarget: 260, target: 210
+        ),
+        Heater(
+            id: "heater_bed", control: "pid", pid: PIDTerms(kp: 54.027, ki: 0.77, kd: 948.182),
+            minTarget: 40, maxTarget: 100, target: 60
+        ),
+    ]
 
     private static let corners: [(String, Double, Double)] = [
         ("front left", 30, 30), ("middle left", 30, 165), ("rear left", 30, 300),
@@ -344,8 +396,9 @@ enum DemoBed {
     }
 
     static func readiness(_ kind: CalibrationSession.Kind) -> CalibrationReadiness {
-        var ids = ["moonraker", "klipper", "not_printing", "no_other_tool", "probe_configured", "probe_open"]
-        if kind != .zOffset { ids.append("section") }
+        var ids = ["moonraker", "klipper", "not_printing", "no_other_tool"]
+        ids += kind == .pid ? ["heaters", "nozzle_clear"] : ["probe_configured", "probe_open"]
+        if kind != .zOffset, kind != .pid { ids.append("section") }
         return CalibrationReadiness(
             ready: true, checks: ids.map { .init(id: $0, state: "ok") },
             probe: .init(section: "probe", xOffset: -28.5, yOffset: 22, zOffset: 1.425),

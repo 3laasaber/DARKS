@@ -42,7 +42,7 @@ struct CalibrationWizardView: View {
                     if session.finished {
                         FinishedPanel(session: session) { store.dismissFinished() }
                     } else {
-                        if needsPresence { PresenceCard(isPresent: $isPresent) }
+                        if needsPresence { PresenceCard(isPresent: $isPresent, messageKey: presenceKey) }
                         panel(session)
                     }
                 } else {
@@ -73,7 +73,7 @@ struct CalibrationWizardView: View {
             Button(L.t("calib.abort"), role: .destructive) { Task { await store.abort() } }
             Button(L.t("calib.abort.keep"), role: .cancel) {}
         } message: {
-            Text(localized: "calib.abort.message")
+            Text(localized: abortMessageKey)
         }
     }
 
@@ -96,7 +96,23 @@ struct CalibrationWizardView: View {
             PaperScrewsPanel(session: session, isReady: isReady, perform: perform)
         case .mesh:
             MeshPanel(session: session, isReady: isReady, perform: perform)
+        case .pid:
+            HeaterTuningPanel(session: session, isReady: isReady, perform: perform)
         }
+    }
+
+    private var presenceKey: String { kind == .pid ? "calib.presence.body.pid" : "calib.presence.body" }
+
+    /// Klipper cannot be talked out of a heater test once it has started, and
+    /// somebody pressing Abort in a hurry has to know that before they press.
+    private var abortMessageKey: String {
+        guard kind == .pid else { return "calib.abort.message" }
+        return session?.busy == "tuning" ? "calib.abort.message.tuning" : "calib.abort.message.pid"
+    }
+
+    private func busyKey(_ session: CalibrationSession) -> String {
+        guard session.abortRequested else { return "calib.busy.\(session.busy)" }
+        return session.kind == .pid ? "calib.busy.aborting.pid" : "calib.busy.aborting"
     }
 
     private var needsPresence: Bool {
@@ -123,6 +139,7 @@ struct CalibrationWizardView: View {
         case .screws: return ["calib.step.measure", "calib.step.turn"]
         case .bedScrews: return ["calib.step.home", "calib.step.paper"]
         case .mesh: return ["calib.step.measure", "calib.step.save"]
+        case .pid: return ["calib.step.tune", "calib.step.save"]
         case .zApply: return nil
         }
     }
@@ -132,7 +149,7 @@ struct CalibrationWizardView: View {
         case (.zOffset, "homed"): return 1
         case (.zOffset, "adjust"): return 2
         case (.zOffset, "review"): return 3
-        case (_, "measured"), (.bedScrews, "adjust"): return 1
+        case (_, "measured"), (.bedScrews, "adjust"), (.pid, "review"): return 1
         default: return 0
         }
     }
@@ -143,7 +160,7 @@ struct CalibrationWizardView: View {
         HStack(spacing: 12) {
             if session.isBusy {
                 ProgressView()
-                Text(localized: session.abortRequested ? "calib.busy.aborting" : "calib.busy.\(session.busy)")
+                Text(localized: busyKey(session))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
@@ -566,7 +583,7 @@ struct FinishedPanel: View {
         switch session.kind {
         case .screws, .bedScrews: return .zOffset
         case .zOffset, .zApply: return session.data.saved == true ? .mesh : nil
-        case .mesh: return nil
+        case .mesh, .pid: return nil
         }
     }
 

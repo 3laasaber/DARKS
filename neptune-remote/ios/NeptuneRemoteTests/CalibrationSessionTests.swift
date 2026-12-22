@@ -155,6 +155,71 @@ final class CalibrationSessionTests: XCTestCase {
         XCTAssertTrue(check.isFailure)
     }
 
+    // MARK: - Heaters
+
+    func testTheHeaterReviewCarriesBothHeatersOldAndNew() throws {
+        let session = try decode(SessionFixtures.pidReview)
+        XCTAssertEqual(session.kind, .pid)
+        XCTAssertEqual(session.phase, "review")
+        XCTAssertNil(session.data.tuning, "nothing is being tested any more")
+        let tuned = try XCTUnwrap(session.data.tuned)
+        XCTAssertEqual(tuned.map(\.id), ["extruder", "heater_bed"])
+        for row in tuned {
+            let old = try XCTUnwrap(row.old)
+            XCTAssertNotEqual(old, row.new)
+            XCTAssertGreaterThan(row.new.kp, 0)
+        }
+        for heater in try XCTUnwrap(session.data.heaters) {
+            XCTAssertTrue((heater.minTarget...heater.maxTarget).contains(heater.target))
+        }
+        XCTAssertTrue(session.allows("save") && session.allows("tune"))
+        XCTAssertFalse(try XCTUnwrap(session.data.confirmToken).isEmpty)
+    }
+
+    func testTuningAHeaterNeedsNoProbe() throws {
+        let readiness = try JSONDecoder().decode(
+            CalibrationReadiness.self, from: Data(SessionFixtures.pidReadiness.utf8)
+        )
+        XCTAssertTrue(readiness.ready)
+        XCTAssertFalse(readiness.checks.contains { $0.id.hasPrefix("probe") })
+    }
+
+    // MARK: - The mesh in prints
+
+    func testAnOfflinePrinterStillSaysWhichMeshIsChosen() throws {
+        let report = try JSONDecoder().decode(
+            PrintMeshReport.self, from: Data(#"{"mode": "adaptive", "online": false, "options": []}"#.utf8)
+        )
+        XCTAssertEqual(report.mode, "adaptive")
+        XCTAssertNil(report.native)
+    }
+
+    func testKlippersOwnAdaptiveMeshIsOnlyPromisedWhenItWouldWork() {
+        func key(_ klipper: Bool, _ excludeObject: Bool) -> String {
+            PrintMeshCard.nativeKey(.init(klipper: klipper, excludeObject: excludeObject, line: ""))
+        }
+        XCTAssertEqual(key(true, true), "print_mesh.native.ready")
+        XCTAssertEqual(key(true, false), "print_mesh.native.no_exclude_object")
+        XCTAssertEqual(key(false, true), "print_mesh.native.old_klipper")
+    }
+
+    func testASlicedFileSaysWhatItMeasuresAndWhyItDoesNot() throws {
+        LocalizationManager.shared.apply(.english)
+        defer { LocalizationManager.shared.apply(.system) }
+        func outcome(_ json: String) throws -> String {
+            try JSONDecoder().decode(PrintMeshOutcome.self, from: Data(json.utf8)).summary
+                .filter { !"\u{2066}\u{2069}".contains($0) }
+        }
+        XCTAssertEqual(
+            try outcome(#"{"mode": "adaptive", "applied": true, "reason": "", "area": [95, 115, 165, 205], "points": [3, 3]}"#),
+            "Before printing, the probe measures 70 × 90 mm around the part (3 × 3 points)."
+        )
+        XCTAssertTrue(
+            try outcome(#"{"mode": "adaptive", "applied": false, "reason": "macro_start", "area": null, "points": null}"#)
+                .contains("macro")
+        )
+    }
+
     // MARK: - Ordering
 
     func testOldNewsDoesNotReplaceNewer() throws {
@@ -216,6 +281,18 @@ final class BedCalibrationStoreTests: XCTestCase {
         let sent = await store.act("accept")
         XCTAssertFalse(sent)
         XCTAssertEqual(store.session?.phase, "prepare")
+    }
+
+    func testTheOtherHeaterCanBeTunedBeforeOneSave() async throws {
+        let (store, _) = makeStore()
+        await store.start(.pid)
+        await store.act("tune", .init(supervised: true, heater: "extruder", target: 215))
+        XCTAssertEqual(store.session?.phase, "review")
+        await store.act("tune", .init(supervised: true, heater: "heater_bed", target: 60))
+        XCTAssertEqual(store.session?.data.tuned?.map(\.id), ["extruder", "heater_bed"])
+        XCTAssertEqual(store.session?.data.tuned?.first?.target, 215)
+        await store.act("save", .init(confirm: true, expected: store.session?.data.confirmToken))
+        XCTAssertEqual(store.session?.data.saved, true)
     }
 
     func testAFinishedSessionCanBeClearedAndAnOpenOneCannot() async {

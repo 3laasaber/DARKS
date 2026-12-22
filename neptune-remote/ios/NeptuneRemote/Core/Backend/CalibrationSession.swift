@@ -14,6 +14,8 @@ struct CalibrationSession: Decodable, Equatable, Identifiable {
         case mesh
         /// The live Z offset on its way to becoming the saved one.
         case zApply = "z_apply"
+        /// The heaters. Heats and moves nothing.
+        case pid
 
         var id: String { rawValue }
         var titleKey: String { "calib.kind.\(rawValue)" }
@@ -24,6 +26,7 @@ struct CalibrationSession: Decodable, Equatable, Identifiable {
             case .bedScrews: return "doc.plaintext"
             case .zOffset, .zApply: return "ruler"
             case .mesh: return "square.grid.3x3.topleft.filled"
+            case .pid: return "thermometer.medium"
             }
         }
     }
@@ -164,8 +167,14 @@ extension CalibrationSession {
         var mesh: MeshReading?
         var previous: MeshReading?
         var profile: String?
+        // Heaters
+        var heaters: [Heater]?
+        /// The test running now; nil between tests.
+        var tuning: Tuning?
+        var tuned: [TunedHeater]?
 
         enum CodingKeys: String, CodingKey {
+            case heaters, tuning, tuned
             case probe, moves, steps, review, saved, verified, raised, layout, thread
             case measurement, comparison, history, bounds, mesh, previous, profile
             case zPosition = "z_position"
@@ -236,6 +245,49 @@ extension CalibrationSession {
             case alsoSaved = "also_saved"
         }
     }
+}
+
+// MARK: - Heaters
+
+struct PIDTerms: Decodable, Equatable {
+    var kp: Double
+    var ki: Double
+    var kd: Double
+}
+
+/// A heater Klipper can tune, and what it may safely be tuned at.
+struct Heater: Decodable, Equatable, Identifiable {
+    var id: String
+    /// "pid", or "watermark": simply on and off.
+    var control: String
+    var pid: PIDTerms?
+    var minTarget: Double
+    var maxTarget: Double
+    var target: Double
+
+    var titleKey: String { "calib.heater.\(id)" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, control, pid, target
+        case minTarget = "min_target"
+        case maxTarget = "max_target"
+    }
+}
+
+struct Tuning: Decodable, Equatable {
+    var heater: String
+    var target: Double
+}
+
+struct TunedHeater: Decodable, Equatable, Identifiable {
+    var id: String
+    var target: Double
+    /// Nil when the heater was only switched on and off until now.
+    var old: PIDTerms?
+    var new: PIDTerms
+    var seconds: Double?
+
+    var titleKey: String { "calib.heater.\(id)" }
 }
 
 // MARK: - Bed geometry
@@ -432,6 +484,66 @@ struct MeshReport: Decodable, Equatable {
     var profiles: [Profile]
     /// Mesh sections changed in memory and not yet written by SAVE_CONFIG.
     var pending: [String]
+}
+
+/// Which mesh the files sliced on the Pi use, and what stands in the way of
+/// each choice on this printer.
+struct PrintMeshReport: Decodable, Equatable {
+    struct Option: Decodable, Equatable, Identifiable {
+        var mode: String
+        /// Empty when the choice is possible.
+        var problem: String
+        var id: String { mode }
+    }
+
+    /// Klipper's own ADAPTIVE=1, for files sliced somewhere else.
+    struct Native: Decodable, Equatable {
+        var klipper: Bool
+        var excludeObject: Bool
+        var line: String
+
+        enum CodingKeys: String, CodingKey {
+            case klipper, line
+            case excludeObject = "exclude_object"
+        }
+    }
+
+    var mode: String
+    /// False when Klipper could not be asked, and then the rest is missing.
+    var online: Bool
+    var options: [Option]
+    var profile: String?
+    var rangeMM: Double?
+    var native: Native?
+
+    func problem(for mode: String) -> String { options.first { $0.mode == mode }?.problem ?? "" }
+
+    enum CodingKeys: String, CodingKey {
+        case mode, online, options, profile, native
+        case rangeMM = "range_mm"
+    }
+}
+
+/// What happened to one sliced file.
+struct PrintMeshOutcome: Decodable, Equatable {
+    var mode: String
+    var applied: Bool
+    var reason: String
+    /// Left, front, right, back.
+    var area: [Double]?
+    var points: [Int]?
+
+    var summary: String {
+        guard applied else { return L.t("print_mesh.\(reason)") }
+        guard mode == "adaptive", let area, area.count == 4, let points, points.count == 2 else {
+            return L.t("print_mesh.applied.saved")
+        }
+        return L.t(
+            "print_mesh.applied.adaptive",
+            Readout.isolated(String(format: "%.0f × %.0f", area[2] - area[0], area[3] - area[1])),
+            Readout.isolated("\(points[0]) × \(points[1])")
+        )
+    }
 }
 
 // MARK: - Readiness, live Z, link

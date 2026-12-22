@@ -299,6 +299,14 @@ Full story with root causes: `neptune-remote/docs/OVERHAUL_REPORT_AR.md`.
 - **Nothing in the overhaul has touched the real printer.** The ordered list of
   what to try is at the end of `docs/OVERHAUL_REPORT_AR.md`.
 
+- **Daily backup** (`app/backup/daily.py`), **heater PID** (session kind `pid`)
+  and **the mesh in prints** (`app/slicer/bed_mesh.py`,
+  `GET/PUT /api/calibration/print-mesh`, setting in `app_state`, default `off`).
+  The mesh is added to the finished file after `G28`; a macro start, an offline
+  printer or an existing mesh command leaves the file untouched with a reason in
+  `SliceJob.bed_mesh`. A leftover `print_area` mesh is cleared when a print ends.
+  Resumed prints load the saved mesh again and never probe.
+
 ---
 
 ## Next step

@@ -95,6 +95,14 @@ async def record() -> dict[str, Any]:
     await bench.do("measure")
     keep("meshMeasured", bench.engine.session.as_dict())
 
+    bench = Bench()
+    await bench.engine.start("pid")
+    await bench.do("tune", heater="extruder", target=210)
+    await bench.do("tune", heater="heater_bed", target=60)
+    keep("pidReview", bench.engine.session.as_dict())
+    keep("pidReadiness", await Bench().engine.readiness("pid"))
+
+    bench = Bench()
     keep("readiness", await bench.engine.readiness("screws"))
     return shots
 

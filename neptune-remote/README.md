@@ -56,7 +56,7 @@ Two halves, both real:
 * Diagnosis is read-only. It never moves the printer.
 
 ### You never have to remember a command
-Guided wizards for homing, Z offset, bed screws, bed mesh, full bed calibration,
+Guided wizards for homing, Z offset, bed screws, bed mesh, heater PID,
 axis health and input shaping. No `G28`, `PROBE_CALIBRATE`, `TESTZ`,
 `SCREWS_TILT_CALCULATE`, `BED_MESH_CALIBRATE` or `SAVE_CONFIG` to memorise.
 
