@@ -92,6 +92,8 @@ struct ProductionBoardView: View {
                 Label(Format.duration(line.remainingSeconds), systemImage: "clock")
                 if let due = line.dueDate {
                     Label(Format.date(due), systemImage: "calendar")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 if line.queued > 0 {
                     Label(L.t("business.line.queued", line.queued), systemImage: "list.number")

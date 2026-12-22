@@ -746,6 +746,7 @@ struct SliceView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    .codeText()
                     .padding(.top, 6)
                 }
                 .font(.caption)

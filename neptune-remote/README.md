@@ -241,7 +241,7 @@ rather than producing a fake `.ipa`.
 
 ```bash
 cd raspberry-pi && python3 -m pytest -q          # 1460 passing
-python3 scripts/verify_project.py                # 60 project-wide checks
+python3 scripts/verify_project.py                # 62 project-wide checks
 ```
 
 The backend suite covers the happy paths and, deliberately, the failure paths:

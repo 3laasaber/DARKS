@@ -323,6 +323,8 @@ struct GCodeRow: View {
                         Label(Format.grams(grams), systemImage: "scalemass")
                     }
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 

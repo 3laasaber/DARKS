@@ -2345,6 +2345,12 @@
 "demo.doctor.accel.title" = "أقصى تسارع 6000 مم/ث²، والموصى بيه للـ Neptune 3 Plus 3000.";
 "demo.doctor.accel.cause" = "محور Y بيحرّك السرير كله، فهو أكتر محور ممكن يفوّت خطوات.";
 "demo.doctor.accel.fix" = "قلّله، وشغّل اختبار صحة المحاور لو شفت طبقات متزحزحة.";
+"vision.frames" = "لقطات اتحللت";
+"filament.empty.hint" = "ضيف البكرة اللي على الطابعة، والتطبيق هيحسب الباقي فيها.";
+"filament.left" = "الباقي";
+"search.nothing" = "مفيش نتايج";
+"cost.print_time" = "وقت الطباعة";
+"demo.console" = "الوضع التجريبي شغال - مفيش طابعة متوصلة";
 "srv.not_checked" = "ماتفحصش";
 "srv.unreachable" = "مش بيرد";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "اتأكد إن الراسبيري باي شغال ومونريكر شغال.";
@@ -2454,7 +2460,6 @@
 "srv.look_for_a_pinched_or_broken_wire_near_the_moving_parts" = "دوّر على سلك مقروص أو مقطوع جنب الأجزاء المتحركة.";
 "srv.c" = "{1}°";
 "srv.c_c" = "{1}° ← {2}°";
-"srv." = "{1}%";
 "srv.off" = "مقفولة";
 "srv.disabled" = "متوقف";
 "srv.runouts_will_not_be_detected_while_it_is_off" = "مش هنعرف إن الفلامنت خلص طول ما هو متوقف.";

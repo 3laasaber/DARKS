@@ -45,7 +45,7 @@ final class DemoSimulator {
                 await MainActor.run { self?.step() }
             }
         }
-        log("Demo mode active - no printer is connected")
+        log(L.t("demo.console"))
     }
 
     func stop() {

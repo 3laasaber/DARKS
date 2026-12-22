@@ -9,12 +9,16 @@ import Foundation
 enum ServerText {
     static func localized(_ text: String) -> String {
         guard !text.isEmpty else { return text }
+        // Already in Arabic: the Pi translated it. Only its Latin letters would
+        // reach the key, and "3000" or "Z" would match some other sentence.
+        guard !text.unicodeScalars.contains(where: { (0x0600...0x06FF).contains($0.value) }) else { return text }
         let (key, numbers) = signature(of: text)
-        guard var result = L.optional("srv.\(key)") else { return text }
+        guard !key.isEmpty, var result = L.optional("srv.\(key)") else { return text }
         for (index, number) in numbers.enumerated() {
             result = result.replacingOccurrences(of: "{\(index + 1)}", with: number)
         }
-        return result
+        // A sentence with fewer numbers than the translation needs is not it.
+        return result.contains("{") ? text : result
     }
 
     /// "Load 0.93" -> ("load", ["0.93"])

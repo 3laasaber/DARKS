@@ -132,6 +132,7 @@ struct TerminalView: View {
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(color(for: line.kind))
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .codeText()
                             .textSelection(.enabled)
                             .id(line.id)
                     }

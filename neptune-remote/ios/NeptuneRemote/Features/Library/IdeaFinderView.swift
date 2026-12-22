@@ -170,6 +170,8 @@ struct IdeaFinderView: View {
                 Image(systemName: icon).font(.caption2)
                 Text(titleKey.map { L.t($0) } ?? title)
                     .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

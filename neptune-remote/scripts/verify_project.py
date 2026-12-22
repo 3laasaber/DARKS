@@ -311,6 +311,27 @@ def check_sheets_follow_the_app_language() -> None:
     check("every sheet follows the app's language", not plain, ", ".join(plain[:5]))
 
 
+def check_no_raw_placeholders() -> None:
+    """A title key is shown as it is written. One with a %@ in it, and nothing
+    to put there, shows the user the %@."""
+    print("\nPlaceholders")
+    text = (IOS / "NeptuneRemote" / "Resources" / "en.lproj" / "Localizable.strings").read_text(encoding="utf-8")
+    needs_values = {
+        key
+        for key, value in re.findall(r'^"([^"]+)" = "((?:[^"\\\\]|\\\\.)*)";', text, re.M)
+        if re.search(r"%(\d+\$)?(@|\.?\d*l?[dfs])", value.replace("%%", ""))
+    }
+    raw = [
+        f"{path.name}: {key}"
+        for path in sorted((IOS / "NeptuneRemote" / "Features").rglob("*.swift"))
+        for key in re.findall(
+            r'(?:titleKey|messageKey|labelKey|localized): "([^"\\\\]+)"', path.read_text(encoding="utf-8")
+        )
+        if key in needs_values
+    ]
+    check("no title shows a raw placeholder", not raw, ", ".join(raw[:5]))
+
+
 def check_screens_are_reachable() -> None:
     """Every screen must be constructed from somewhere other than itself.
 
@@ -633,6 +654,7 @@ def main() -> int:
     check_swift_syntax()
     check_screens_are_reachable()
     check_sheets_follow_the_app_language()
+    check_no_raw_placeholders()
     check_localization()
     check_secrets()
     check_backend()

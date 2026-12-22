@@ -24,7 +24,7 @@ struct FilamentView: View {
                 if inventory.spools.isEmpty {
                     EmptyStateView(
                         titleKey: "filament.empty",
-                        messageKey: "filament.summary",
+                        messageKey: "filament.empty.hint",
                         systemImage: "circle.hexagongrid",
                         actionTitleKey: "filament.add"
                     ) {
@@ -81,7 +81,7 @@ struct FilamentView: View {
                 systemImage: "circle.hexagongrid"
             )
             StatTile(
-                titleKey: "filament.remaining",
+                titleKey: "filament.left",
                 value: Format.grams(inventory.filament.totalRemainingGrams),
                 systemImage: "scalemass"
             )

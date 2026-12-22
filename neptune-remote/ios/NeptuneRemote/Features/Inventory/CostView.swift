@@ -55,7 +55,7 @@ struct CostView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(localized: "printing.elapsed").font(.subheadline)
+                    Text(localized: "cost.print_time").font(.subheadline)
                     Spacer()
                     Text(Format.duration(hours * 3_600))
                         .font(.subheadline.weight(.semibold))

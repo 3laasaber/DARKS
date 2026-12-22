@@ -95,6 +95,7 @@ struct MacroSuggestionsView: View {
                         .textSelection(.enabled)
                         .padding(10)
                 }
+                .codeText()
                 .background(
                     Theme.pageFill,
                     in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)

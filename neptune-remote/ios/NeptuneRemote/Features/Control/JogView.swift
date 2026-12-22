@@ -247,6 +247,7 @@ struct JogView: View {
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .codeText()
                     .padding(8)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
             }

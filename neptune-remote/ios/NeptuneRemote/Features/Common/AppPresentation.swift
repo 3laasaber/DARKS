@@ -52,6 +52,9 @@ extension View {
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) { content().modifier(InAppLanguage()) }
     }
 
+    /// G-code, config and console text: read from the left in every language.
+    func codeText() -> some View { environment(\.layoutDirection, .leftToRight) }
+
     /// Before `.disabled(_:)`, so it can see it.
     func prominentButton() -> some View { modifier(ProminentButton()) }
 }

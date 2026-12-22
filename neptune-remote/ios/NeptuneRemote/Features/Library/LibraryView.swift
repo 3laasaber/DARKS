@@ -399,7 +399,7 @@ struct LibraryView: View {
 
         if library.results.isEmpty, !library.isSearching {
             EmptyStateView(
-                titleKey: "search.no_results",
+                titleKey: "search.nothing",
                 messageKey: "search.no_results.hint",
                 systemImage: "magnifyingglass"
             )

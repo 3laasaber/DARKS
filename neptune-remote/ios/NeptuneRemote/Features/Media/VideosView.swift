@@ -249,6 +249,7 @@ struct TimelapseSettingsView: View {
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                         }
+                        .codeText()
                         Button {
                             UIPasteboard.general.string = media.timelapseMacro
                             Haptics.success()

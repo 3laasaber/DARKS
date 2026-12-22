@@ -330,6 +330,8 @@ struct ErrorTranslatorView: View {
                 Text(translated.original)
                     .font(.system(.caption2, design: .monospaced))
                     .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .codeText()
                     .foregroundStyle(.secondary)
             }
         }

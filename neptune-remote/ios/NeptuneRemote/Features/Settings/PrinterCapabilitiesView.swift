@@ -68,7 +68,7 @@ struct PrinterCapabilitiesView: View {
             if let date = capabilities.discoveredAt {
                 InfoRow(
                     titleKey: "capabilities.discovered_at",
-                    value: date.formatted(date: .omitted, time: .standard)
+                    value: Format.time(date)
                 )
             }
             InfoRow(titleKey: "capabilities.signature", value: capabilities.configSignature)

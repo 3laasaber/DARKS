@@ -521,6 +521,7 @@ struct ConfigDiffView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .codeText()
             }
         }
         .card()
@@ -572,6 +573,7 @@ struct RestoreConfirmView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .codeText()
                             .card()
                         }
                     }

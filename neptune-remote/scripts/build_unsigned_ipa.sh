@@ -64,7 +64,7 @@ if command -v python3 >/dev/null 2>&1; then
 fi
 [[ -d "${PROJECT}" ]] || die "Xcode project not found at ${PROJECT}"
 
-ok "$(xcodebuild -version | head -1)"
+ok "$(xcodebuild -version | sed -n 1p)"
 ok "Project: ${PROJECT}"
 
 # --------------------------------------------------------------------------- #

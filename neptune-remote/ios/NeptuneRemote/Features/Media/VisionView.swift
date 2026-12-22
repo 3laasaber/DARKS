@@ -102,12 +102,12 @@ struct VisionView: View {
                 tint: media.vision.running ? Theme.printing : .secondary
             )
             InfoRow(
-                titleKey: "vision.frames_analysed",
+                titleKey: "vision.frames",
                 value: "\(media.vision.framesAnalysed)"
             )
             InfoRow(
                 titleKey: "vision.interval",
-                value: String(format: "%.0f s", media.vision.intervalSeconds)
+                value: Format.duration(media.vision.intervalSeconds)
             )
             InfoRow(
                 titleKey: "vision.confirmations",

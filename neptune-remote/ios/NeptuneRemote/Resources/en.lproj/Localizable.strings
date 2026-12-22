@@ -2346,6 +2346,12 @@
 "demo.doctor.accel.title" = "max_accel is 6000 mm/s², above the 3000 recommended for a Neptune 3 Plus.";
 "demo.doctor.accel.cause" = "Y carries the moving bed on this frame, so it is the axis most likely to skip steps.";
 "demo.doctor.accel.fix" = "Lower it and run the Axis Health Test if you see layer shifts.";
+"vision.frames" = "Frames analysed";
+"filament.empty.hint" = "Add the spool on the printer, and the app will track what is left on it.";
+"filament.left" = "Left";
+"search.nothing" = "Nothing found";
+"cost.print_time" = "Print time";
+"demo.console" = "Demo mode active - no printer is connected";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";
@@ -2455,7 +2461,6 @@
 "srv.look_for_a_pinched_or_broken_wire_near_the_moving_parts" = "Look for a pinched or broken wire near the moving parts.";
 "srv.c" = "{1} °C";
 "srv.c_c" = "{1} °C → {2} °C";
-"srv." = "{1}%";
 "srv.off" = "Off";
 "srv.disabled" = "Disabled";
 "srv.runouts_will_not_be_detected_while_it_is_off" = "Runouts will not be detected while it is off.";

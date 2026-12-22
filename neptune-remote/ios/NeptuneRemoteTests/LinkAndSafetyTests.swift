@@ -152,6 +152,17 @@ final class ServerTextTests: XCTestCase {
         XCTAssertFalse(text.contains("{"))
     }
 
+    /// The Pi answers an Arabic app in Arabic. That text once came out as
+    /// "{1}%", because only its digits reached the lookup.
+    func testArabicFromThePiIsLeftAlone() {
+        for language in [AppLanguage.arabic, .english] {
+            LocalizationManager.shared.apply(language)
+            for text in ["حاجة واحدة محتاجة مراجعة.", "التسارع 6000 والموصى بيه 3000.", "محور Z مش جاهز", "41%", "Saved"] {
+                XCTAssertEqual(ServerText.localized(text), text)
+            }
+        }
+    }
+
     func testAnUnknownSentenceStaysReadable() {
         LocalizationManager.shared.apply(.arabic)
         XCTAssertEqual(ServerText.localized("A brand new finding."), "A brand new finding.")
