@@ -228,10 +228,22 @@ def bed_bounds(settings: Dict[str, Any], toolhead: Dict[str, Any]) -> Dict[str, 
     return bounds
 
 
+def _minutes(millimetres: float, pitch: float) -> int:
+    """Height as a turn of the knob, sixty minutes to the turn."""
+    return int(round(abs(millimetres) / pitch * 60))
+
+
 def screw_results(
     layout: List[Dict[str, Any]], results: Dict[str, Any], thread: Dict[str, Any]
 ) -> Optional[Dict[str, Any]]:
-    """Join ``screws_tilt_adjust.results`` onto the configured screws.
+    """What ``screws_tilt_adjust.results`` measured, and which knobs to tighten.
+
+    Klipper compares every screw with ``screw1``. When that corner is the high
+    one it asks for all the others to be raised, which is done by *loosening*
+    them, and on a bed that is far out they come off before it is level. So the
+    heights are Klipper's and the reference is the **lowest** screw: every
+    other knob is only ever tightened down to it, which is also what
+    ``SCREWS_TILT_CALCULATE DIRECTION=`` does for one chosen direction.
 
     Returns ``None`` when Klipper has no results, which is not the same as a
     level bed and must never be shown as one.
@@ -239,52 +251,58 @@ def screw_results(
     if not results:
         return None
 
-    base_z: Optional[float] = None
-    for value in results.values():
-        if isinstance(value, dict) and value.get("is_base"):
-            base_z = number(value.get("z"))
+    heights: Dict[str, float] = {}
+    for screw in layout:
+        reading = results.get(screw["id"])
+        z = number(reading.get("z")) if isinstance(reading, dict) else None
+        if z is None:
+            return None  # a screw Klipper did not measure: not a usable result
+        heights[screw["id"]] = z
+
+    pitch = thread["pitch_mm"]
+
+    def furthest(reference: str) -> int:
+        return max(_minutes(z - heights[reference], pitch) for z in heights.values())
+
+    # Level by Klipper's own rule - "all adjustments are below 6 minutes" -
+    # against whichever screw suits it best, not only against the lowest.
+    base = min(heights, key=furthest)
+    level = furthest(base) < SCREW_TOLERANCE_MINUTES
+    if not level:
+        base = min(heights, key=lambda name: heights[name])
+    tighten, loosen = ("CCW", "CW") if thread["clockwise_raises_bed"] else ("CW", "CCW")
 
     screws: List[Dict[str, Any]] = []
     for screw in layout:
-        reading = results.get(screw["id"])
-        if not isinstance(reading, dict):
-            return None  # a screw Klipper did not measure: not a usable result
-        z = number(reading.get("z"))
-        turns, minutes = 0, 0
-        match = re.match(r"^(\d+):(\d+)$", str(reading.get("adjust") or "00:00"))
-        if match:
-            turns, minutes = int(match.group(1)), int(match.group(2))
-        total_minutes = turns * 60 + minutes
-        is_base = bool(reading.get("is_base"))
-        needs_turn = not is_base and total_minutes >= SCREW_TOLERANCE_MINUTES
+        delta = heights[screw["id"]] - heights[base]
+        total_minutes = _minutes(delta, pitch)
+        turns, minutes = divmod(total_minutes, 60)
         screws.append(
             {
                 **screw,
-                "z": z,
+                "z": heights[screw["id"]],
                 # Positive: the bed is higher here than at the reference.
-                "delta_mm": round(z - base_z, 4) if z is not None and base_z is not None else None,
-                "is_base": is_base,
-                "direction": "" if is_base or total_minutes == 0
-                else str(reading.get("sign") or "").upper(),
+                "delta_mm": round(delta, 4),
+                "is_base": screw["id"] == base,
+                "direction": "" if total_minutes == 0 else tighten if delta > 0 else loosen,
                 "full_turns": turns,
                 "minutes": minutes,
                 "total_minutes": total_minutes,
                 "turns": round(total_minutes / 60.0, 3),
                 "degrees": total_minutes * 6,
-                "needs_turn": needs_turn,
+                "needs_turn": total_minutes >= SCREW_TOLERANCE_MINUTES,
             }
         )
 
-    heights = [s["z"] for s in screws if s["z"] is not None]
     pending = [s for s in screws if s["needs_turn"]]
-    worst = max(screws, key=lambda s: s["total_minutes"], default=None)
+    worst = max(screws, key=lambda s: s["total_minutes"])
     return {
         "screws": screws,
-        "level": not pending,
+        "level": level,
         "pending": len(pending),
-        "spread_mm": round(max(heights) - min(heights), 4) if heights else None,
-        "worst_id": worst["id"] if worst and worst["needs_turn"] else None,
-        "max_minutes": worst["total_minutes"] if worst else 0,
+        "spread_mm": round(max(heights.values()) - min(heights.values()), 4),
+        "worst_id": worst["id"] if worst["needs_turn"] else None,
+        "max_minutes": worst["total_minutes"],
         "tolerance_minutes": SCREW_TOLERANCE_MINUTES,
         "thread": thread,
     }
@@ -300,20 +318,16 @@ def compare_screws(
     rows = []
     for screw in current["screws"]:
         old = before.get(screw["id"])
-        if old is None or screw["is_base"]:
-            continue
+        if old is None or old["is_base"]:
+            continue  # it was the one to leave alone
         rows.append(
             {
                 "id": screw["id"],
                 "before_minutes": old["total_minutes"],
                 "after_minutes": screw["total_minutes"],
                 "improved": screw["total_minutes"] < old["total_minutes"],
-                # It overshot: the arrow now points the other way.
-                "reversed": bool(
-                    old["direction"] and screw["direction"]
-                    and old["direction"] != screw["direction"]
-                    and screw["needs_turn"]
-                ),
+                # Tightened past the others: it is the low one now.
+                "reversed": bool(screw["is_base"] and old["needs_turn"] and not current["level"]),
             }
         )
     return {

@@ -12,7 +12,8 @@ import SwiftUI
 /// screen at a time would only mean the next screen someone adds has the bug
 /// again. So it is presented once, at the root, above every tab.
 ///
-/// Errors stay until dismissed or until the next command succeeds - `send`
+/// Errors stay until dismissed or until the next command succeeds, except a
+/// request that simply got no answer, which fades - `send`
 /// clears `lastError` on success, so the banner disappears the moment the
 /// printer is answering again. Notes fade on their own: "started benchy.gcode"
 /// does not need acknowledging.
@@ -54,6 +55,10 @@ struct PrinterFeedback: ViewModifier {
                             printer.lastError = nil
                             errors.latest = nil
                         }
+                        .task(id: error) {
+                            guard await Self.outlives(error) else { return }
+                            if printer.lastError == error { printer.lastError = nil }
+                        }
                     } else if let error = errors.latest {
                         // Anything from the other stores - slicing, library,
                         // camera, inventory, the doctor. Fifteen screens ran
@@ -65,6 +70,10 @@ struct PrinterFeedback: ViewModifier {
                             tint: Theme.danger
                         ) {
                             errors.latest = nil
+                        }
+                        .task(id: error) {
+                            guard await Self.outlives(error) else { return }
+                            if errors.latest == error { errors.latest = nil }
                         }
                     }
                     if let message = printer.lastMessage {
@@ -111,6 +120,15 @@ struct PrinterFeedback: ViewModifier {
                         }
                 }
             }
+    }
+
+    /// One request that got no answer is an event, and the strip above says
+    /// whether the link itself is down. Left up, "timed out" sat over a
+    /// calibration that had long since carried on. A refusal stays until read.
+    private static func outlives(_ error: APIError) async -> Bool {
+        guard error.isTransportFailure else { return false }
+        try? await Task.sleep(nanoseconds: 2 * noteSeconds * 1_000_000_000)
+        return !Task.isCancelled
     }
 
     /// "These numbers are old." Shown whenever the last reading has aged past

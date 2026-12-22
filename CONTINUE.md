@@ -294,8 +294,12 @@ Full story with root causes: `neptune-remote/docs/OVERHAUL_REPORT_AR.md`.
 
 ## Current state
 
-- Backend: **1466 tests passing**.
-- iOS: **404 tests, 0 failures** (CI, commit `0ac469a`).
+- Backend: **1536 tests passing**.
+- iOS: **416 tests, 0 failures** (CI, commit `cb00c48`); the screw changes after it are waiting on CI.
+- The Pi has no checkout of its own: `/opt/neptune-remote` is the installed copy. Update from
+  `~/neptune-update/neptune-remote/raspberry-pi` with `git pull && ./install.sh`.
+- First hardware feedback: levelling against a high `screw1` made the user loosen four knobs until
+  they came off. The reference is now the lowest screw (`readings.screw_results`), so knobs are only tightened.
 - **Nothing in the overhaul has touched the real printer.** The ordered list of
   what to try is at the end of `docs/OVERHAUL_REPORT_AR.md`.
 

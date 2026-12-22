@@ -486,23 +486,62 @@ async def test_a_missing_section_is_named(kind: str, section: str):
 
 
 # --------------------------------------------------------------------------- screws
-async def test_all_six_screws_are_measured_and_the_reference_is_known(bench: Bench):
-    bench.printer.bed_at.update(screw2=-0.35, screw3=0.07, screw4=0.035, screw5=0.7, screw6=0.0)
+async def test_every_screw_is_tightened_down_to_the_lowest_one(bench: Bench):
+    bench.printer.bed_at.update(screw2=-0.35, screw3=0.07, screw4=-0.315, screw5=0.7, screw6=0.0)
     await bench.engine.start("screws")
     session = await bench.do("measure")
     assert session.error is None
     result = session.data["measurement"]
     by_id = {s["id"]: s for s in result["screws"]}
     assert len(by_id) == 6
-    assert by_id["screw1"]["is_base"] is True and by_id["screw1"]["direction"] == ""
-    # M4 is 0.7 mm a turn: 0.35 mm low is half a turn clockwise to raise it.
-    assert (by_id["screw2"]["direction"], by_id["screw2"]["total_minutes"]) == ("CW", 30)
-    assert by_id["screw2"]["degrees"] == 180
-    # 0.7 mm high is a full turn the other way.
-    assert (by_id["screw5"]["direction"], by_id["screw5"]["full_turns"]) == ("CCW", 1)
+    assert [s["id"] for s in result["screws"] if s["is_base"]] == ["screw2"]
+    assert by_id["screw2"]["direction"] == "" and by_id["screw2"]["needs_turn"] is False
+    # M4 is 0.7 mm a turn: 0.35 mm above the lowest is half a turn down.
+    assert (by_id["screw1"]["direction"], by_id["screw1"]["total_minutes"]) == ("CCW", 30)
+    assert by_id["screw1"]["degrees"] == 180
+    assert (by_id["screw5"]["full_turns"], by_id["screw5"]["minutes"]) == (1, 30)
     # 3 minutes is inside Klipper's own "below 6 minutes" tolerance.
     assert by_id["screw4"]["total_minutes"] == 3 and by_id["screw4"]["needs_turn"] is False
     assert result["worst_id"] == "screw5" and result["level"] is False
+
+
+async def test_a_high_first_screw_never_asks_for_the_others_to_be_loosened(bench: Bench):
+    """Seen on the real printer: four knobs were loosened until they came off."""
+    bench.printer.bed_at.update(
+        screw1=0.0, screw2=0.0, screw3=-0.0933, screw4=-1.3067, screw5=-0.8167, screw6=-0.07)
+    await bench.engine.start("screws")
+    session = await bench.do("measure")
+    # What Klipper itself says is "raise them".
+    assert bench.printer.screw_results["screw4"]["sign"] == "CW"
+    assert bench.printer.screw_results["screw4"]["adjust"] == "01:52"
+    screws = session.data["measurement"]["screws"]
+    assert {s["direction"] for s in screws if s["needs_turn"]} == {"CCW"}
+    assert next(s["id"] for s in screws if s["is_base"]) == "screw4"
+    # Doing exactly what it says levels the bed in one round.
+    for screw in screws:
+        bench.printer.bed_at[screw["id"]] -= screw["total_minutes"] / 60 * 0.7
+    session = await bench.do("measure")
+    assert session.data["measurement"]["level"] is True
+
+
+@pytest.mark.parametrize("spread,level", [(0.12, True), (0.16, False)])
+async def test_level_is_judged_from_the_middle_like_klipper_does(bench: Bench, spread: float, level: bool):
+    """0.12 mm is five minutes either side of a middle screw: that is level."""
+    half = spread / 2
+    bench.printer.bed_at.update(screw1=0.0, screw2=half, screw3=-half, screw4=0.0, screw5=0.0, screw6=0.0)
+    await bench.engine.start("screws")
+    result = (await bench.do("measure")).data["measurement"]
+    assert result["level"] is level
+    assert (result["pending"] == 0) is level
+
+
+def test_tightening_follows_the_configured_thread():
+    settings = {**NEPTUNE_SETTINGS, "screws_tilt_adjust": {
+        **NEPTUNE_SETTINGS["screws_tilt_adjust"], "screw_thread": "CCW-M4"}}
+    layout = readings.screw_layout(settings)
+    results = {s["id"]: {"z": 0.0 if s["index"] > 1 else 0.7} for s in layout}
+    result = readings.screw_results(layout, results, readings.thread_info(settings))
+    assert result["screws"][0]["direction"] == "CW"
 
 
 async def test_the_picture_uses_where_the_screw_is_not_where_the_nozzle_goes(bench: Bench):
@@ -513,14 +552,14 @@ async def test_the_picture_uses_where_the_screw_is_not_where_the_nozzle_goes(ben
 
 
 async def test_measuring_again_homes_first_and_compares(bench: Bench):
-    bench.printer.bed_at["screw2"] = -0.35
+    bench.printer.bed_at["screw2"] = 0.35
     await bench.engine.start("screws")
     await bench.do("measure")
-    bench.printer.bed_at["screw2"] = 0.14                      # turned too far
+    bench.printer.bed_at["screw2"] = -0.14                     # tightened too far
     session = await bench.do("measure")
     assert bench.printer.moves("G28") == 2
     row = next(r for r in session.data["comparison"]["screws"] if r["id"] == "screw2")
-    assert (row["before_minutes"], row["after_minutes"]) == (30, 12)
+    assert (row["before_minutes"], row["after_minutes"]) == (30, 0)
     assert row["improved"] is True and row["reversed"] is True
     assert len(session.data["history"]) == 2
 

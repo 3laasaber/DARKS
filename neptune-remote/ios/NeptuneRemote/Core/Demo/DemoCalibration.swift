@@ -321,18 +321,19 @@ enum DemoBed {
     }
 
     static func measurement(round: Int) -> ScrewMeasurement {
-        let rounds: [[Int]] = [[0, -9, 24, 75, -14, 4], [0, 3, 7, 12, 2, 0], [0, 1, 2, 3, 1, 0]]
+        // Minutes above the lowest screw, which is the one left alone.
+        let rounds: [[Int]] = [[75, 84, 51, 0, 89, 71], [9, 12, 5, 0, 10, 12], [1, 2, 3, 0, 1, 0]]
         let minutes = rounds[min(round, rounds.count - 1)]
         let screws = layout.enumerated().map { index, screw -> ScrewReading in
-            let signed = minutes[index], size = abs(signed)
-            let delta = -Double(signed) / 60 * thread.pitchMM
+            let size = minutes[index]
+            let delta = Double(size) / 60 * thread.pitchMM
             return ScrewReading(
                 id: screw.id, index: screw.index, name: screw.name, named: true,
                 bedX: screw.bedX, bedY: screw.bedY,
-                z: 1.42 + delta, deltaMM: delta, isBase: index == 0,
-                direction: size == 0 ? "" : (signed > 0 ? "CW" : "CCW"),
+                z: 1.42 + delta, deltaMM: delta, isBase: screw.id == "screw4",
+                direction: size == 0 ? "" : "CCW",
                 fullTurns: size / 60, minutes: size % 60, totalMinutes: size,
-                degrees: size * 6, needsTurn: index != 0 && size >= 6
+                degrees: size * 6, needsTurn: size >= 6
             )
         }
         let heights = screws.compactMap(\.z)
@@ -354,7 +355,7 @@ enum DemoBed {
                 .init(
                     id: new.id, beforeMinutes: old.totalMinutes, afterMinutes: new.totalMinutes,
                     improved: new.totalMinutes < old.totalMinutes,
-                    reversed: new.needsTurn && !old.direction.isEmpty && old.direction != new.direction
+                    reversed: new.isBase && old.needsTurn && !after.level
                 )
             }
         )

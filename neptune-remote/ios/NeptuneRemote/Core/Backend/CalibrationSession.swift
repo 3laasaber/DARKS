@@ -360,6 +360,9 @@ struct ScrewReading: Decodable, Equatable, Identifiable {
     var needsTurn: Bool
 
     var isClockwise: Bool { direction == "CW" }
+    /// The bed stands higher here than at the reference, so the knob is
+    /// tightened. Read from the height itself, not from the arrow.
+    var isHigh: Bool { (deltaMM ?? 0) > 0 }
 
     enum CodingKeys: String, CodingKey {
         case id, index, name, named, z, direction, minutes, degrees

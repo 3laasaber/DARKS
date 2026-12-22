@@ -85,8 +85,8 @@ async def record() -> dict[str, Any]:
     bench.printer.bed_at.update(screw1=2.0, screw2=2.175, screw3=1.125, screw4=2.0, screw5=1.99, screw6=2.0)
     await bench.engine.start("screws")
     await bench.do("measure")
-    # Turned: screw2 past level, screw3 most of the way.
-    bench.printer.bed_at.update(screw2=1.825, screw3=1.825)
+    # Tightened down to screw3: screw2 past it, screw4 not quite there.
+    bench.printer.bed_at.update(screw1=1.125, screw2=1.02, screw4=1.265, screw5=1.13, screw6=1.125)
     await bench.do("measure")
     keep("screwsMeasured", bench.engine.session.as_dict())
 

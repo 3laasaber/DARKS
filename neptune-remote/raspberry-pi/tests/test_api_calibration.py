@@ -123,7 +123,7 @@ def test_a_failed_emergency_stop_never_looks_like_success(phone: Phone):
 
 
 def test_measuring_screws_updates_the_calibration_card(phone: Phone):
-    phone.printer.bed_at["screw2"] = -0.35
+    phone.printer.bed_at["screw2"] = 0.35
     phone.start("screws")
     phone.tap("measure"); phone.settled()
     card = phone.http.get("/api/calibration/status").json()

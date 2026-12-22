@@ -96,7 +96,14 @@ app shows the calculated value and asks before writing it.
 Klipper's `SCREWS_TILT_CALCULATE` reports one full turn per hour, so `00:21` is
 21/60 = **0.35 of a turn**, and `01:12` is **1.2 turns**. The app states the
 fraction rather than the clock alone, with a direction and a severity per screw,
-and identifies the base screw as the one never to turn.
+and identifies the reference screw as the one never to turn.
+
+Klipper compares every screw with `screw1`. When that corner is the high one, it
+asks for the others to be raised, which means loosening them, and on a bed that
+is far out they come off first. The app takes Klipper's measured heights and
+uses the **lowest** screw as the reference, so every other knob is only
+tightened. Klipper's console and Mainsail still show the `screw1` version, so
+follow one or the other, not both.
 
 ## Lost position
 

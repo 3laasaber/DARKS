@@ -25,7 +25,7 @@ struct ScrewsPanel: View {
                 if let comparison = data.comparison { comparisonCard(comparison, measurement) }
                 readings(measurement)
                 WizardButton(
-                    titleKey: "screws.finish", systemImage: "checkmark",
+                    titleKey: measurement.level ? "screws.finish" : "screws.finish_anyway", systemImage: "checkmark",
                     tint: Theme.printing, isProminent: measurement.level,
                     isEnabled: store.canAct && session.allows("finish")
                 ) { perform("finish", .init()) }
@@ -92,8 +92,7 @@ struct ScrewsPanel: View {
                 label: ScrewNaming.label(
                     name: screw.name, named: screw.named, x: screw.bedX, y: screw.bedY, bounds: data.bounds
                 ),
-                x: screw.bedX, y: screw.bedY, isBase: screw.index == 1,
-                caption: screw.index == 1 ? L.t("screws.base") : "", tint: Theme.accent
+                x: screw.bedX, y: screw.bedY, caption: "", tint: Theme.accent
             )
         }
     }
@@ -148,10 +147,15 @@ struct ScrewsPanel: View {
                 InfoRow(titleKey: "screws.height_vs_base", value: Readout.mm(delta, signed: true))
             }
             if screw.needsTurn {
-                Text(localized: "screws.direction_note")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if screw.isHigh {
+                    Text(localized: "screws.direction_note")
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(localized: "screws.tight_note")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 WizardButton(
                     titleKey: turned.contains(screw.id) ? "screws.turned.undo" : "screws.turned",
                     systemImage: turned.contains(screw.id) ? "arrow.uturn.backward" : "checkmark",
@@ -178,7 +182,7 @@ struct ScrewsPanel: View {
         if screw.isBase { return L.t("screws.base.explain") }
         guard screw.needsTurn else { return L.t("screws.within_tolerance") }
         let turn = Readout.turn(full: screw.fullTurns, minutes: screw.minutes)
-        return L.t(screw.isClockwise ? "screws.turn_cw" : "screws.turn_ccw", turn)
+        return L.t(screw.isHigh ? "screws.tighten" : "screws.loosen", turn)
     }
 
     // MARK: - Results

@@ -67,25 +67,35 @@ final class CalibrationSessionTests: XCTestCase {
         let session = try decode(SessionFixtures.screwsMeasured)
         let measurement = try XCTUnwrap(session.data.measurement)
         XCTAssertEqual(measurement.screws.count, 6)
-        XCTAssertEqual(measurement.screws.filter(\.isBase).map(\.id), ["screw1"])
+        XCTAssertEqual(measurement.screws.filter(\.isBase).map(\.id), ["screw2"])
         XCTAssertFalse(measurement.level)
-        XCTAssertEqual(measurement.pending, 2)
+        XCTAssertEqual(measurement.pending, 5)
         XCTAssertEqual(session.data.thread?.size, "M4")
 
         let first = try XCTUnwrap(session.data.history?.first)
-        let low = try XCTUnwrap(first.screws.first { $0.id == "screw3" })
-        XCTAssertTrue(low.isClockwise)
-        XCTAssertEqual(low.fullTurns, 1)
-        XCTAssertEqual(low.minutes, 15)
-        let hair = try XCTUnwrap(first.screws.first { $0.id == "screw5" })
-        XCTAssertFalse(hair.needsTurn, "one minute is inside the tolerance")
+        XCTAssertEqual(first.screws.first { $0.isBase }?.id, "screw3", "the lowest one is left alone")
+        let high = try XCTUnwrap(first.screws.first { $0.id == "screw1" })
+        XCTAssertFalse(high.isClockwise)
+        XCTAssertEqual(high.fullTurns, 1)
+        XCTAssertEqual(high.minutes, 15)
+        // Loosening is how a knob comes off, so it is never asked for.
+        XCTAssertTrue((first.screws + measurement.screws).filter(\.needsTurn).allSatisfy(\.isHigh))
     }
 
     func testTheComparisonNoticesAScrewTurnedTooFar() throws {
         let rows = try XCTUnwrap(try decode(SessionFixtures.screwsMeasured).data.comparison).screws
         XCTAssertEqual(rows.first { $0.id == "screw2" }?.reversed, true)
-        XCTAssertEqual(rows.first { $0.id == "screw3" }?.improved, true)
-        XCTAssertEqual(rows.first { $0.id == "screw3" }?.reversed, false)
+        XCTAssertEqual(rows.first { $0.id == "screw4" }?.improved, true)
+        XCTAssertEqual(rows.first { $0.id == "screw4" }?.reversed, false)
+        XCTAssertNil(rows.first { $0.id == "screw3" }, "it was the reference")
+    }
+
+    func testTheDemoBedIsOnlyEverTightened() {
+        for round in 0..<3 {
+            let bed = DemoBed.measurement(round: round)
+            XCTAssertTrue(bed.screws.filter(\.needsTurn).allSatisfy(\.isHigh))
+            XCTAssertEqual(bed.level, round == 2)
+        }
     }
 
     func testTurnsAreSpokenAsTurnsAndNotAsATime() {
