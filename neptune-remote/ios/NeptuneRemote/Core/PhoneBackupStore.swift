@@ -123,6 +123,13 @@ final class PhoneBackupStore: ObservableObject {
         await fetchNewest()
     }
 
+    /// The backup screen: how the Pi is doing is shown whether or not the phone
+    /// keeps copies of its own.
+    func open() async {
+        await load()
+        await fetchNewest()
+    }
+
     private func fetchNewest() async {
         guard !settings.demoMode, isEnabled, !isBusy, let latest = daily?.latest,
               !copies.contains(where: { $0.id == latest.filename }) else { return }

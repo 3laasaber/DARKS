@@ -32,7 +32,7 @@ struct DailyBackupCard: View {
             }
         }
         .card()
-        .task { await backups.sync() }
+        .task { await backups.open() }
         .appSheet(item: $sharing) { ShareSheet(items: [$0.url]) }
         .confirmationDialog(
             L.t("backup.phone.delete.confirm"),

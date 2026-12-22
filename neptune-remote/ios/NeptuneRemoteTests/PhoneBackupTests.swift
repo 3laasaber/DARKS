@@ -55,4 +55,21 @@ final class PhoneBackupTests: XCTestCase {
         XCTAssertEqual(status.mirrorErrorKey, "backup.error.mirror_missing")
         XCTAssertNil(try JSONDecoder().decode(DailyBackupStatus.self, from: Data("{\"latest\": null}".utf8)).latest)
     }
+
+    /// Turning the phone's copies off must not hide how the Pi's are doing.
+    func testThePisStatusShowsWithThePhoneCopiesOff() async {
+        let suite = "PhoneBackupTests"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        let settings = AppSettings(defaults: defaults)
+        settings.demoMode = true
+        let printer = PrinterStore(settings: settings, notifications: NotificationManager())
+        let store = PhoneBackupStore(settings: settings, printer: printer, folder: folder)
+        let before = store.isEnabled
+        defer { store.isEnabled = before }
+        store.isEnabled = false
+        await store.open()
+        XCTAssertNotNil(store.daily?.latest)
+        XCTAssertTrue(store.copies.isEmpty)
+    }
 }

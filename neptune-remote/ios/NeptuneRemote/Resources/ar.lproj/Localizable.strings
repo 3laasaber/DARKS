@@ -874,8 +874,8 @@
 "error_translator.checks" = "افحص إيه";
 "error_translator.unmatched" = "مفيش شرح محفوظ للرسالة دي";
 
-/* شبكة السطح */
-"bedmesh.title" = "شبكة السطح";
+/* خريطة السرير */
+"bedmesh.title" = "خريطة السرير";
 "bedmesh.none" = "مفيش شبكة محفوظة";
 "bedmesh.range" = "الفرق %@ مم";
 
@@ -1009,7 +1009,7 @@
 "subsystem.hotend" = "الفوهة";
 "subsystem.part_cooling" = "تبريد القطعة";
 "subsystem.filament_sensor" = "حساس الفلامنت";
-"subsystem.bed_mesh" = "شبكة السطح";
+"subsystem.bed_mesh" = "خريطة السرير";
 "subsystem.z_offset" = "إزاحة Z";
 "subsystem.motion_limits" = "حدود الحركة";
 "subsystem.accelerometer" = "حساس الاهتزاز";
@@ -1206,7 +1206,7 @@
 "capabilities.motion" = "الحدود القصوى المضبوطة";
 "capabilities.objects" = "كائنات كليبر";
 "capabilities.probe" = "المجس";
-"capabilities.bed_mesh" = "شبكة السطح";
+"capabilities.bed_mesh" = "خريطة السرير";
 "capabilities.discovered_at" = "آخر قراءة";
 "capabilities.signature" = "بصمة الإعدادات";
 "capabilities.macro_count" = "%d ماكرو";
