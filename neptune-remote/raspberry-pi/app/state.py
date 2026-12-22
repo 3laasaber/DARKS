@@ -173,7 +173,7 @@ class AppState:
         #: Z offset, bed screws and mesh. Owns the printer while a session runs.
         self.calibration = CalibrationEngine(
             self.moonraker,
-            backup=self._backup_printer_cfg,
+            backup=self.backup_printer_cfg,
             on_change=lambda session: self.hub.broadcast("calibration", session),
             load=self.db.get_state,
             store=self.db.set_state,
@@ -1573,13 +1573,15 @@ class AppState:
         log.info("safe gcode: %s", command)
         return await self.moonraker.run_gcode(command)
 
-    async def _backup_printer_cfg(self, note: str = "") -> Optional[str]:
+    async def backup_printer_cfg(
+        self, note: str = "", *, reason: str = "pre_save_config", label: str = ""
+    ) -> Optional[str]:
         """Snapshot printer.cfg. Returns the version id, or None if it failed."""
         try:
             text = await self.moonraker.read_config_file("printer.cfg")
             if not text.strip():
                 raise ValueError("printer.cfg came back empty")
-            version = self.config_store.snapshot(text, reason="pre_save_config", note=note)
+            version = self.config_store.snapshot(text, reason=reason, label=label, note=note)
         except Exception as error:                        # noqa: BLE001
             log.warning("Could not back up printer.cfg: %s", error)
             return None
@@ -1591,7 +1593,7 @@ class AppState:
         This used to log a warning and carry on, which made "a backup is taken
         automatically" untrue in exactly the case where it mattered.
         """
-        if await self._backup_printer_cfg() is None:
+        if await self.backup_printer_cfg() is None:
             raise MoonrakerError(
                 "printer.cfg could not be backed up, so SAVE_CONFIG was not sent."
             )

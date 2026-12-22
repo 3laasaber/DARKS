@@ -743,7 +743,6 @@
 "timelapse.mode.interval" = "Every few seconds";
 "timelapse.mode.layer" = "Every layer";
 "timelapse.macro" = "Suggested printer.cfg macro";
-"timelapse.macro.explain" = "Copy this into printer.cfg yourself. The app never edits your config.";
 "timelapse.macro.copy" = "Copy macro";
 
 /* Local print monitor */
@@ -1386,7 +1385,6 @@
 
 "macros.title" = "Macros for this printer";
 "macros.subtitle" = "PRINT_START, PRINT_END and part ejection, generated from your printer.cfg";
-"macros.intro" = "Every coordinate below was read from your own printer.cfg - the travel limits, the probe, the saved mesh. Copy what you want into printer.cfg and run FIRMWARE_RESTART. The app never edits that file.";
 "macros.copy" = "Copy the macro";
 "macros.why" = "Why it looks like this";
 "macros.exists" = "you already have one with this name";
@@ -2355,6 +2353,13 @@
 "insights.empty" = "Not enough prints yet";
 "insights.empty.hint" = "After a few prints with the same material and settings, this shows what works for you.";
 "timelapse.macro.failed" = "Could not get the macro from the Pi.";
+"macros.intro" = "Every coordinate below was read from your own printer.cfg - the travel limits, the probe, the saved mesh. Copy what you want into printer.cfg and run FIRMWARE_RESTART. The app never adds them for you.";
+"timelapse.macro.explain" = "Copy this into printer.cfg yourself. The app never adds it for you.";
+"restart.blocked" = "Not available while a print is loaded: a restart would end it.";
+"restart.confirm.klipper" = "The axes will need homing again, and any running print will stop.";
+"restart.confirm.moonraker" = "The app will disconnect for a moment, then reconnect by itself.";
+"macros.demo.start" = "Demo example: home, then load the bed mesh.";
+"macros.demo.end" = "Demo example: heaters and motors off.";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";
@@ -2493,3 +2498,8 @@
 "srv.thing_to_look_at" = "{1} thing to look at.";
 "srv.nothing_could_be_checked" = "Nothing could be checked.";
 "srv.everything_checks_out" = "Everything checks out.";
+"srv.restarting_now_would_stop_the_print_cancel_it_first" = "Restarting now would stop the print. Cancel it first.";
+"srv.cannot_restore_a_config_while_a_print_is_loaded" = "Cannot restore a config while a print is loaded.";
+"srv.could_not_check_whether_a_print_is_running_so_nothing_was_ch" = "Could not check whether a print is running, so nothing was changed.";
+"srv.the_current_printer_cfg_could_not_be_read" = "The current printer.cfg could not be read.";
+"srv.printer_cfg_could_not_be_backed_up_so_nothing_was_changed" = "printer.cfg could not be backed up, so nothing was changed.";

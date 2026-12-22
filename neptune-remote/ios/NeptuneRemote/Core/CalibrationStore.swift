@@ -166,6 +166,10 @@ final class CalibrationStore: ObservableObject {
     /// printer.cfg themselves - the one place this app has always refused to
     /// touch on its own.
     func loadMacros() async {
+        guard !settings.demoMode else {
+            macros = Self.demoMacros
+            return
+        }
         guard !isLoadingMacros else { return }
         isLoadingMacros = true
         defer { isLoadingMacros = false }
@@ -226,6 +230,20 @@ final class CalibrationStore: ObservableObject {
 // MARK: - Demo data
 
 extension CalibrationStore {
+    static var demoMacros: MacroSuggestions? {
+        let json = """
+        {"macros": [
+          {"name": "PRINT_START",
+           "gcode": "[gcode_macro PRINT_START]\\ngcode:\\n    G28\\n    BED_MESH_PROFILE LOAD=default",
+           "rationale": ["\(L.t("macros.demo.start"))"], "ok": true, "conflicts": false},
+          {"name": "PRINT_END",
+           "gcode": "[gcode_macro PRINT_END]\\ngcode:\\n    TURN_OFF_HEATERS\\n    M84",
+           "rationale": ["\(L.t("macros.demo.end"))"], "ok": true, "conflicts": false}
+        ]}
+        """
+        return try? JSONDecoder().decode(MacroSuggestions.self, from: Data(json.utf8))
+    }
+
     static var demoModes: PrintModeList {
         var list = PrintModeList()
         list.limitsFromConfig = true

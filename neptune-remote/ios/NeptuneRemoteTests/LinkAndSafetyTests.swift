@@ -163,6 +163,14 @@ final class ServerTextTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testTheDemoMacrosAreReadable() {
+        for language in [AppLanguage.arabic, .english] {
+            LocalizationManager.shared.apply(language)
+            XCTAssertEqual(CalibrationStore.demoMacros?.macros.map(\.name), ["PRINT_START", "PRINT_END"])
+        }
+    }
+
     func testAnUnknownSentenceStaysReadable() {
         LocalizationManager.shared.apply(.arabic)
         XCTAssertEqual(ServerText.localized("A brand new finding."), "A brand new finding.")

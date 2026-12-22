@@ -294,7 +294,7 @@ Full story with root causes: `neptune-remote/docs/OVERHAUL_REPORT_AR.md`.
 
 ## Current state
 
-- Backend: **1460 tests passing**.
+- Backend: **1466 tests passing**.
 - iOS: **404 tests, 0 failures** (CI, commit `0ac469a`).
 - **Nothing in the overhaul has touched the real printer.** The ordered list of
   what to try is at the end of `docs/OVERHAUL_REPORT_AR.md`.

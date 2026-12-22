@@ -624,10 +624,13 @@ async def restore_config(
     """Write a stored version back to the printer and restart Klipper.
 
     Refuses while a print is running, and always snapshots the current config
-    first so the restore itself can be undone.
+    first so the restore itself can be undone. Both are read from the printer
+    now: the restart at the end would kill a print that began since the last
+    poll, and a backup of an old copy cannot undo anything.
     """
     _refuse_during_calibration(state)
-    if state.last_status.state in {"printing", "paused"}:
+    status = await state.ensure_status_fresh(max_age=0)
+    if status.state in {"printing", "paused"}:
         raise HTTPException(status_code=409, detail="Cannot restore a config while a print is loaded.")
 
     version = (
@@ -646,17 +649,34 @@ async def restore_config(
 
     if not payload.confirm:
         await state.refresh_live_config(force=True)
+        if state.live_config_error:
+            raise HTTPException(status_code=502, detail="The current printer.cfg could not be read.")
         return {
             "requires_confirmation": True,
             "version": version.as_dict(),
             "diff": diff_configs(state.live_config_text, text),
         }
 
-    await state.ensure_status_fresh()
-    await state.refresh_live_config(force=True)
-    state.config_store.snapshot(state.live_config_text, reason="pre_restore", label="Before restore")
-    await state.moonraker.write_config_file("printer.cfg", text)
-    await state.moonraker.restart_firmware()
+    # Klipper in an error state is allowed: a broken config is what restoring is
+    # for. Klipper running but not answering is not, since it may be printing.
+    if not status.online or (status.klippy_state == "ready" and status.error):
+        raise HTTPException(
+            status_code=409,
+            detail="Could not check whether a print is running, so nothing was changed.",
+        )
+    if await state.backup_printer_cfg(reason="pre_restore", label="Before restore") is None:
+        raise HTTPException(
+            status_code=409,
+            detail="printer.cfg could not be backed up, so nothing was changed.",
+        )
+    try:
+        await state.moonraker.write_config_file("printer.cfg", text)
+        await state.moonraker.restart_firmware()
+    except MoonrakerError as exc:
+        raise moonraker_http_error(exc) from exc
+    finally:
+        # The limits every safety check uses come from this file.
+        state.live_config_fetched_at = 0.0
     return {"restored": True, "version": version.as_dict()}
 
 

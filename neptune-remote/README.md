@@ -123,7 +123,7 @@ confirmation on every start so it cannot carry over.
 * MJPEG live view, straight from the Pi to the phone.
 * Real FFmpeg MP4 recording (manual / full print / first layer / last layer).
 * Interval and layer timelapse. The layer macro is **shown for you to copy** —
-  `printer.cfg` is never modified by this app.
+  the app never adds it to `printer.cfg` itself.
 * Retention policies and a storage screen.
 
 ### Local print-failure monitor
@@ -240,7 +240,7 @@ rather than producing a fake `.ipa`.
 ## Tests
 
 ```bash
-cd raspberry-pi && python3 -m pytest -q          # 1460 passing
+cd raspberry-pi && python3 -m pytest -q          # 1466 passing
 python3 scripts/verify_project.py                # 61 project-wide checks
 ```
 

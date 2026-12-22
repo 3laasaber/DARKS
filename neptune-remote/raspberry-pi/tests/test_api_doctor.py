@@ -330,6 +330,56 @@ def test_restore_requires_confirmation_first(client: TestClient):
     assert "diff" in body
 
 
+def _restore_with(client: TestClient, *, state="standby", readable=True, online=True):
+    """Confirm a restore against a printer in ``state``. Returns (reply, writes)."""
+    client.get("/api/config/live")
+    version_id = client.get("/api/config/versions").json()["versions"][0]["id"]
+    writes: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path in {"/server/files/upload", "/printer/firmware_restart"}:
+            writes.append(path)
+        if path == "/server/info" and not online:
+            raise httpx.ConnectError("no route")
+        if path == "/server/files/config/printer.cfg" and not readable:
+            return httpx.Response(500, json={"error": {"message": "disk error"}})
+        if path == "/printer/objects/query":
+            return httpx.Response(200, json={"result": {"status": {"print_stats": {"state": state}}}})
+        return moonraker_handler(request)
+
+    services = client.app.state.services
+    services.moonraker._client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://moonraker"
+    )
+    reply = client.post("/api/config/restore", json={"version_id": version_id, "confirm": True})
+    return reply, writes
+
+
+def test_a_confirmed_restore_writes_then_restarts(client: TestClient):
+    reply, writes = _restore_with(client)
+    assert reply.status_code == 200 and reply.json()["restored"] is True
+    assert writes == ["/server/files/upload", "/printer/firmware_restart"]
+
+
+@pytest.mark.parametrize(
+    "printer",
+    [{"state": "printing"}, {"state": "paused"}, {"readable": False}, {"online": False}],
+)
+def test_a_restore_changes_nothing_when_it_is_not_safe(client: TestClient, printer):
+    """The last poll said standby. What counts is what the printer says now."""
+    reply, writes = _restore_with(client, **printer)
+    assert reply.status_code == 409
+    assert writes == []
+
+
+def test_a_restart_never_kills_a_running_print(client: TestClient):
+    _, writes = _restore_with(client, state="printing")
+    for action in ("restart_klipper", "restart_firmware"):
+        assert client.post("/api/printer/action", json={"action": action}).status_code == 409
+    assert writes == []
+
+
 def test_restore_without_a_known_good_version_is_404(client: TestClient):
     assert client.post("/api/config/restore", json={"confirm": True}).status_code == 404
 

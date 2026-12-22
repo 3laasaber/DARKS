@@ -61,7 +61,7 @@ Without FFmpeg the recording buttons are disabled and the app explains why.
 * `interval` — a frame every `interval_seconds`.
 * `layer` — a frame per layer, which needs a macro in `printer.cfg`.
 
-**Neptune Remote never edits `printer.cfg`.** `GET /api/timelapse/macro` returns
+**Neptune Remote never adds this to `printer.cfg` itself.** `GET /api/timelapse/macro` returns
 the snippet, and the app shows it with a *Copy macro* button. Adding it is your
 deliberate action.
 

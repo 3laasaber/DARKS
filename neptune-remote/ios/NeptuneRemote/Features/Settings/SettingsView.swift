@@ -453,6 +453,28 @@ struct DeveloperSettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var printer: PrinterStore
 
+    private enum Restart: String {
+        case klipper, firmware, moonraker
+        var titleKey: String { "action.restart_\(rawValue)" }
+    }
+
+    @State private var pending: Restart?
+
+    /// Restarting Klipper or its firmware ends a running print.
+    private var isPrintLoaded: Bool { printer.snapshot.isReady && printer.snapshot.isActive }
+
+    private var isConfirming: Binding<Bool> {
+        Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })
+    }
+
+    private func restart(_ kind: Restart) async {
+        switch kind {
+        case .klipper: await printer.restartKlipper()
+        case .firmware: await printer.restartFirmware()
+        case .moonraker: await printer.restartMoonraker()
+        }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -464,16 +486,16 @@ struct DeveloperSettingsView: View {
                 Text(localized: "settings.developer.safety")
             }
 
-            Section(L.t("settings.developer.actions")) {
-                Button(L.t("action.restart_klipper")) {
-                    Task { await printer.restartKlipper() }
-                }
-                Button(L.t("action.restart_firmware")) {
-                    Task { await printer.restartFirmware() }
-                }
-                Button(L.t("action.restart_moonraker")) {
-                    Task { await printer.restartMoonraker() }
-                }
+            Section {
+                Button(L.t("action.restart_klipper")) { pending = .klipper }
+                    .disabled(isPrintLoaded)
+                Button(L.t("action.restart_firmware")) { pending = .firmware }
+                    .disabled(isPrintLoaded)
+                Button(L.t("action.restart_moonraker")) { pending = .moonraker }
+            } header: {
+                Text(localized: "settings.developer.actions")
+            } footer: {
+                if isPrintLoaded { Text(localized: "restart.blocked") }
             }
 
             Section(L.t("settings.developer.state")) {
@@ -487,6 +509,17 @@ struct DeveloperSettingsView: View {
                 }
                 LabeledContent("Samples") { Text("\(printer.temperatureHistory.count)") }
             }
+        }
+        .confirmationDialog(
+            L.t(pending?.titleKey ?? "settings.developer.actions"),
+            isPresented: isConfirming, titleVisibility: .visible, presenting: pending
+        ) { kind in
+            Button(L.t(kind.titleKey), role: .destructive) {
+                Task { await restart(kind) }
+            }
+            Button(L.t("common.cancel"), role: .cancel) {}
+        } message: { kind in
+            Text(localized: kind == .moonraker ? "restart.confirm.moonraker" : "restart.confirm.klipper")
         }
         .navigationTitle(L.t("settings.developer"))
         .navigationBarTitleDisplayMode(.inline)

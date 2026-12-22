@@ -743,7 +743,6 @@
 "timelapse.mode.interval" = "كل كام ثانية";
 "timelapse.mode.layer" = "كل طبقة";
 "timelapse.macro" = "ماكرو مقترح لـ printer.cfg";
-"timelapse.macro.explain" = "انسخه بنفسك في printer.cfg. التطبيق عمره ما بيعدل الإعدادات.";
 "timelapse.macro.copy" = "انسخ الماكرو";
 
 /* مراقب الطباعة المحلي */
@@ -1386,7 +1385,6 @@
 
 "macros.title" = "ماكروهات للطابعة دي";
 "macros.subtitle" = "PRINT_START و PRINT_END وزقّ القطعة، مولّدين من الـ printer.cfg بتاعك";
-"macros.intro" = "كل إحداثي تحت اتقري من الـ printer.cfg بتاعك انت - حدود الحركة، البروب، الميش المحفوظ. انسخ اللي عايزه وحطه في printer.cfg وشغّل FIRMWARE_RESTART. التطبيق عمره ما بيعدّل الملف ده.";
 "macros.copy" = "انسخ الماكرو";
 "macros.why" = "ليه شكله كده";
 "macros.exists" = "عندك واحد بنفس الاسم";
@@ -2354,6 +2352,13 @@
 "insights.empty" = "لسه مفيش كفاية طبعات";
 "insights.empty.hint" = "لما تخلص كام طبعة بنفس الخامة والإعدادات، هنا هيظهر إيه اللي بينجح معاك.";
 "timelapse.macro.failed" = "مقدرناش نجيب الماكرو من الراسبيري.";
+"macros.intro" = "كل إحداثي تحت اتقري من الـ printer.cfg بتاعك انت - حدود الحركة، البروب، الميش المحفوظ. انسخ اللي عايزه وحطه في printer.cfg وشغّل FIRMWARE_RESTART. التطبيق مابيضيفهاش بنفسه.";
+"timelapse.macro.explain" = "انسخه بنفسك في printer.cfg. التطبيق مابيضيفوش بنفسه.";
+"restart.blocked" = "مقفول وفيه طباعة شغالة: إعادة التشغيل هتوقفها.";
+"restart.confirm.klipper" = "المحاور هتحتاج هومنج تاني، وأي طباعة شغالة هتقف.";
+"restart.confirm.moonraker" = "التطبيق هيفصل شوية وبعدين يرجع يتصل لوحده.";
+"macros.demo.start" = "مثال تجريبي: هومنج، وبعدين تحميل خريطة السرير.";
+"macros.demo.end" = "مثال تجريبي: إطفاء السخانات والموتورات.";
 "srv.not_checked" = "ماتفحصش";
 "srv.unreachable" = "مش بيرد";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "اتأكد إن الراسبيري باي شغال ومونريكر شغال.";
@@ -2492,3 +2497,8 @@
 "srv.thing_to_look_at" = "حاجة واحدة محتاجة مراجعة.";
 "srv.nothing_could_be_checked" = "مقدرناش نفحص حاجة.";
 "srv.everything_checks_out" = "كل حاجة سليمة.";
+"srv.restarting_now_would_stop_the_print_cancel_it_first" = "إعادة التشغيل دلوقتي هتوقف الطباعة. ألغيها الأول.";
+"srv.cannot_restore_a_config_while_a_print_is_loaded" = "ماينفعش تسترجع الإعدادات وفيه طباعة شغالة.";
+"srv.could_not_check_whether_a_print_is_running_so_nothing_was_ch" = "مقدرناش نتأكد إن مفيش طباعة شغالة، فمفيش حاجة اتغيرت.";
+"srv.the_current_printer_cfg_could_not_be_read" = "مقدرناش نقرا ملف printer.cfg الحالي.";
+"srv.printer_cfg_could_not_be_backed_up_so_nothing_was_changed" = "مقدرناش ناخد نسخة احتياطية من printer.cfg، فمفيش حاجة اتغيرت.";

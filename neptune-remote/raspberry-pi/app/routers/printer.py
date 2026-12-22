@@ -161,6 +161,14 @@ async def printer_action(
         )
 
     client = state.moonraker
+    if action in {"restart_klipper", "restart_firmware"}:
+        # Restarting kills a running print. A shut down Klipper is not printing,
+        # and restarting it is the way out.
+        status = await state.ensure_status_fresh(max_age=0)
+        if status.klippy_state == "ready" and status.state in {"printing", "paused"}:
+            raise HTTPException(
+                status_code=409, detail="Restarting now would stop the print. Cancel it first."
+            )
     try:
         if action == "start":
             if not payload.filename:

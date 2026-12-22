@@ -108,7 +108,7 @@ Stores are `@MainActor final class … : ObservableObject`. Network clients are
 | Power off refused while printing / hot | `app/power/safety.py` **and** `Core/Power/PowerSafety.swift` |
 | The monitor cannot cut power | `app/vision/detector.py` imports no power code; asserted by a test |
 | Queue never auto-starts | `app/printqueue/store.py` consumes a `bed_clear` flag on every start |
-| `printer.cfg` is never modified | No write path exists; the macro is returned as text |
+| `printer.cfg` changes only on approval | Saving a calibration (`SAVE_CONFIG`) and restoring a version are the only writes; both need a confirmation and a fresh backup. Macros are returned as text |
 | Secrets never reach the phone | Tuya credentials only in `config.yaml`; app holds only its own token, in the Keychain |
 | Share Extension holds no credentials | It writes to the App Group; the app uploads |
 

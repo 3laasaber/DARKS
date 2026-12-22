@@ -410,7 +410,7 @@
  "خيار غير موجود في نسخة كليبر الحالية": "An option this version of Klipper does not have",
  "افتح Mainsail وراجع رسالة الخطأ الكاملة": "Open Mainsail and read the full error",
  "ارجع لنسخة احتياطية من الإعدادات": "Go back to a backup of the config",
- "هذا التطبيق لا يعدّل printer.cfg نهائياً": "This app never edits printer.cfg",
+ "التطبيق مابيعدّلش printer.cfg غير لما توافق على حفظ معايرة أو استرجاع نسخة": "The app changes printer.cfg only when you approve saving a calibration or restoring a version",
  "كليبر غير جاهز": "Klipper is not ready",
  "خدمة كليبر متوقفة أو في حالة إيقاف بعد خطأ.": "The Klipper service is stopped, or shut down after an error.",
  "إيقاف طوارئ": "An emergency stop",

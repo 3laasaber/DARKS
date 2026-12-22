@@ -32,7 +32,7 @@ final class MediaStore: ObservableObject {
     @Published var pendingROI: [Double]?
 
     /// Suggested `printer.cfg` macro for layer-based timelapse.
-    /// Shown for copy/paste only - the app never writes to printer.cfg.
+    /// Shown for copy/paste only - the app never adds it to printer.cfg.
     @Published private(set) var timelapseMacro: String = ""
 
     private let settings: AppSettings
