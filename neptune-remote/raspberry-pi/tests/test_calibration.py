@@ -664,3 +664,132 @@ async def test_making_live_z_permanent_goes_through_the_same_review(bench: Bench
     assert bench.printer.moves("SAVE_CONFIG") == 0
     await bench.do("save", confirm=True, expected=session.data["confirm_token"])
     assert session.data["verified"] is True
+
+
+# --------------------------------------------------------------------------- heaters
+def _pid(bench: Bench) -> Dict[str, Any]:
+    return bench.printer.settings["extruder"]
+
+
+async def tune(bench: Bench, heater: str = "extruder", target: Any = 210, **kw: Any):
+    if not bench.engine.active:
+        await bench.engine.start("pid")
+    return await bench.do("tune", heater=heater, target=target, **kw)
+
+
+async def test_tuning_shows_old_and_new_and_writes_nothing(bench: Bench):
+    session = await tune(bench)
+    assert session.phase == "review" and session.data["tuning"] is None
+    row = session.data["tuned"][0]
+    assert row["old"] == {"kp": 22.2, "ki": 1.08, "kd": 114.0}
+    assert row["new"] == {"kp": 24.512, "ki": 1.311, "kd": 114.581}
+    assert bench.printer.moves("SAVE_CONFIG") == 0 and _pid(bench)["pid_kp"] == 22.2
+    # Heat only: this must not home or move anything.
+    assert not any(bench.printer.moves(word) for word in ("G28", "G1", "PROBE_CALIBRATE"))
+
+
+async def test_no_heat_without_a_person_at_the_printer(bench: Bench):
+    session = await bench.engine.start("pid")
+    error = await refusal(bench.engine.act(
+        session.id, "tune", revision=session.revision, request_id="request-pid-1",
+        params={"heater": "extruder", "target": 210}))
+    assert error.key == "calib.supervision_required" and bench.printer.moves("PID_CALIBRATE") == 0
+
+
+@pytest.mark.parametrize("heater, target", [
+    ("extruder", 260), ("extruder", 100), ("extruder", None), ("heater_bed", 110),
+    ("chamber", 60), ("extruder TARGET=300", 210), (None, 210),
+])
+async def test_only_known_heaters_and_safe_targets(bench: Bench, heater: Any, target: Any):
+    await bench.engine.start("pid")
+    assert (await refusal(bench.do("tune", heater=heater, target=target))).key == "calib.bad_target"
+    assert bench.printer.moves("PID_CALIBRATE") == 0
+
+
+async def test_the_limit_leaves_room_below_this_printers_max_temp():
+    settings = {**NEPTUNE_SETTINGS, "extruder": {**NEPTUNE_SETTINGS["extruder"], "max_temp": 245.0}}
+    bench = Bench(FakePrinter(settings))
+    heaters = {h["id"]: h for h in (await bench.engine.readiness("pid"))["heaters"]}
+    assert heaters["extruder"]["max_target"] == 230 and heaters["heater_bed"]["max_target"] == 100
+    assert heaters["heater_bed"]["pid"] is None and heaters["heater_bed"]["control"] == "watermark"
+
+
+async def test_both_heaters_are_saved_with_one_restart(bench: Bench):
+    await tune(bench)
+    session = await tune(bench, "heater_bed", 60)
+    assert [row["id"] for row in session.data["tuned"]] == ["extruder", "heater_bed"]
+    assert (await refusal(bench.do("save", confirm=True, expected="old"))).key == "calib.confirm_required"
+    session = await bench.do("save", confirm=True, expected=session.data["confirm_token"])
+    assert session.phase == "done" and session.data["verified"] is True
+    assert bench.printer.moves("SAVE_CONFIG") == 1 and len(bench.backups) == 1
+    assert _pid(bench)["pid_kp"] == 24.512
+    assert bench.printer.settings["heater_bed"]["control"] == "pid"
+
+
+async def test_pid_values_that_do_not_stick_are_a_failure(bench: Bench):
+    session = await tune(bench)
+    bench.printer.lose_saves = True
+    session = await bench.do("save", confirm=True, expected=session.data["confirm_token"])
+    assert session.phase == "failed" and session.error["key"] == "calib.not_persisted"
+
+
+async def test_pid_values_changed_behind_our_back_are_not_saved(bench: Bench):
+    session = await tune(bench)
+    bench.printer.pending = {"extruder": {
+        "control": "pid", "pid_Kp": "9.000", "pid_Ki": "1.000", "pid_Kd": "9.000"}}
+    session = await bench.do("save", confirm=True, expected=session.data["confirm_token"])
+    assert session.error["key"] == "calib.pending_changed" and bench.printer.moves("SAVE_CONFIG") == 0
+
+
+async def test_a_lost_answer_watches_the_heater_and_never_tunes_twice(bench: Bench):
+    bench.printer.drop_answers = {"PID_CALIBRATE"}
+    bench.printer.tuning_polls = 6
+    session = await tune(bench)
+    assert session.phase == "review" and bench.printer.moves("PID_CALIBRATE") == 1
+    assert bench.printer.tuning_polls == 0
+
+
+async def test_an_old_result_is_not_mistaken_for_a_lost_new_one(bench: Bench):
+    await tune(bench)
+    bench.printer.drop_answers = {"PID_CALIBRATE"}
+    session = await tune(bench)
+    assert session.error["key"] == "calib.no_pid_result"
+
+
+async def test_klippers_reason_for_a_failed_test_is_shown(bench: Bench):
+    bench.printer.errors["PID_CALIBRATE"] = "pid_calibrate interrupted"
+    session = await tune(bench)
+    assert session.phase == "prepare" and session.data["tuning"] is None
+    assert session.error == {"key": "calib.tuning_failed", "detail": "pid_calibrate interrupted"}
+
+
+async def test_an_emergency_stop_during_the_test_ends_the_session():
+    bench = Bench(FakePrinter(move_seconds=0.05))
+    await bench.engine.start("pid")
+    await bench.do("tune", heater="extruder", target=210, settle=False)
+    assert bench.engine.session.busy == "tuning" and bench.engine.holds_printer
+    bench.printer._shutdown("Shutdown due to webhooks request")
+    bench.printer.errors["PID_CALIBRATE"] = "Shutdown due to webhooks request"
+    await bench.engine._task
+    assert bench.engine.session.phase == "failed"
+
+
+async def test_aborting_a_test_says_what_stays_in_memory():
+    bench = Bench(FakePrinter(move_seconds=0.05))
+    await bench.engine.start("pid")
+    await bench.do("tune", heater="extruder", target=210, settle=False)
+    await bench.do("abort")
+    assert bench.engine.session.abort_requested
+    await bench.engine._task
+    session = bench.engine.session
+    assert session.phase == "aborted" and session.data["left_pending"] == ["extruder"]
+
+
+async def test_tuning_warns_when_the_nozzle_is_on_the_bed_and_refuses_while_printing(bench: Bench):
+    bench.printer.homed, bench.printer.position = "xyz", [100.0, 100.0, 0.2]
+    ready = await bench.engine.readiness("pid")
+    assert ready["ready"] and {c["id"]: c["state"] for c in ready["checks"]}["nozzle_clear"] == "warn"
+    # No probe is needed to heat something.
+    assert "probe_open" not in {c["id"] for c in ready["checks"]}
+    bench.printer.print_state = "printing"
+    assert (await refusal(bench.engine.start("pid"))).key == "calib.check.not_printing"

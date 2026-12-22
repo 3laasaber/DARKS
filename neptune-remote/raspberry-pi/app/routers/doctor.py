@@ -372,7 +372,10 @@ async def calibration_status(state: AppState = Depends(get_state)) -> Dict[str, 
             status_code=503,
             detail=state.live_config_error or "printer.cfg unavailable",
         )
-    return build_calibration_status(config, state.last_screws_measurement())
+    return build_calibration_status(
+        config, state.last_screws_measurement(),
+        prints_use_mesh=state.print_mesh_mode() != "off",
+    )
 
 
 @router.get("/calibration/tests")

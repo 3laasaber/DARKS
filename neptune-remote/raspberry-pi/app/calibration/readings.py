@@ -36,6 +36,20 @@ SCREW_TOLERANCE_MINUTES = 6
 THREAD_PITCH = {"M3": 0.5, "M4": 0.7, "M5": 0.8, "M6": 1.0}
 
 
+#: The mesh a print measures for itself. It describes one part's corner of the
+#: bed, so it is never offered as a saved mesh and never worth saving.
+PRINT_AREA_PROFILE = "print_area"
+
+#: What PID_CALIBRATE may be asked for. ``margin`` is room under ``max_temp``
+#: for the overshoot the test causes on purpose: reaching max_temp shuts
+#: Klipper down.
+TUNABLE_HEATERS = {
+    "extruder": {"floor": 170, "ceiling": 250, "margin": 15, "typical": 210},
+    "heater_bed": {"floor": 40, "ceiling": 100, "margin": 10, "typical": 60},
+}
+PID_TERMS = ("kp", "ki", "kd")
+
+
 def number(value: Any) -> Optional[float]:
     if isinstance(value, bool) or value is None:
         return None
@@ -90,10 +104,57 @@ def pending_items(configfile: Dict[str, Any]) -> Dict[str, Dict[str, str]]:
     raw = configfile.get("save_config_pending_items") or {}
     result: Dict[str, Dict[str, str]] = {}
     for section, options in raw.items():
+        if options is None and str(section) == f"bed_mesh {PRINT_AREA_PROFILE}":
+            continue  # measured by a print and thrown away again: nothing to say
         result[str(section)] = (
             {str(k): str(v) for k, v in options.items()} if isinstance(options, dict) else {}
         )
     return result
+
+
+# ---------------------------------------------------------------------- heaters
+def pid_terms(options: Any) -> Optional[Dict[str, float]]:
+    """``{"kp", "ki", "kd"}`` from a config section or a pending save.
+
+    ``settings`` lower-cases option names, ``save_config_pending_items`` keeps
+    the ``pid_Kp`` Klipper wrote.
+    """
+    if not isinstance(options, dict):
+        return None
+    lowered = {str(key).lower(): value for key, value in options.items()}
+    values = {term: number(lowered.get(f"pid_{term}")) for term in PID_TERMS}
+    if any(value is None or value <= 0 for value in values.values()):
+        return None
+    return {term: float(value) for term, value in values.items() if value is not None}
+
+
+def tunable_heaters(settings: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The heaters this printer has, and what each may safely be tuned at.
+
+    A heater whose ``max_temp`` cannot be read, or leaves no room above the
+    lowest useful temperature, is left out rather than guessed at.
+    """
+    heaters: List[Dict[str, Any]] = []
+    for name, limits in TUNABLE_HEATERS.items():
+        block = settings.get(name)
+        top = number((block or {}).get("max_temp"))
+        if not isinstance(block, dict) or top is None:
+            continue
+        highest = int(min(limits["ceiling"], top - limits["margin"]))
+        if highest < limits["floor"]:
+            continue
+        control = str(block.get("control") or "")
+        heaters.append(
+            {
+                "id": name,
+                "control": control,
+                "pid": pid_terms(block) if control == "pid" else None,
+                "min_target": limits["floor"],
+                "max_target": highest,
+                "target": min(limits["typical"], highest),
+            }
+        )
+    return heaters
 
 
 # ----------------------------------------------------------------------- screws
@@ -335,6 +396,8 @@ def mesh_profiles(status: Dict[str, Any]) -> List[Dict[str, Any]]:
     active = str(status.get("profile_name") or "")
     entries: List[Dict[str, Any]] = []
     for name, value in sorted((status.get("profiles") or {}).items()):
+        if str(name) == PRINT_AREA_PROFILE:
+            continue
         params = value.get("mesh_params") or {} if isinstance(value, dict) else {}
         points = value.get("points") if isinstance(value, dict) else None
         summary = mesh_summary(

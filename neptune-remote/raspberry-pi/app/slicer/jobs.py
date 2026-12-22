@@ -41,6 +41,8 @@ class SliceJobManager:
         self._jobs: Dict[str, SliceJob] = {}
         self._tasks: Dict[str, asyncio.Task[None]] = {}
         self._listeners: List[JobListener] = []
+        #: Makes a finished file use the bed mesh, when the user wants one.
+        self.apply_bed_mesh: Optional[Callable[[SliceJob, Path], Awaitable[None]]] = None
 
     # ---------------------------------------------------------------- events
     def add_listener(self, listener: JobListener) -> None:
@@ -290,6 +292,8 @@ class SliceJobManager:
                     model_paths, output_path, job.request, workdir, progress
                 )
 
+                if self.apply_bed_mesh is not None:
+                    await self.apply_bed_mesh(job, Path(outcome.output_path))
                 await self._apply_color_changes(job, Path(outcome.output_path), progress)
 
                 job.output_path = str(outcome.output_path)

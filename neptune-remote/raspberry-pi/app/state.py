@@ -44,10 +44,11 @@ from .klipper.validator import NEPTUNE_3_PLUS
 from .library.store import LibraryStore
 from .preflight import PreflightReport, run_preflight
 from .safety.engine import PrinterSafetyEngine, SafetyContext
+from .slicer import bed_mesh as print_mesh
 from .slicer.colors import color_from_display
 from .slicer.golden import GoldenProfileStore
 from .maintenance.store import MaintenanceStore
-from .calibration import CalibrationEngine
+from .calibration import CalibrationEngine, readings
 from .moonraker import FailureKind, MoonrakerClient, MoonrakerError
 from .paths import StorageLayout
 from .anomaly import AnomalyDetector
@@ -93,6 +94,8 @@ STATE_KEY_TOTAL_HOURS = "printer.total_print_hours"
 STATE_KEY_TOTAL_PRINTS = "printer.total_prints"
 STATE_KEY_TOTAL_FILAMENT = "printer.total_filament_grams"
 STATE_KEY_LAST_SCREWS = "calibration.last_screws"
+#: Which bed mesh the files sliced here use: off, saved or adaptive.
+STATE_KEY_PRINT_MESH = "calibration.print_mesh"
 #: Seconds a QUERY_PROBE answer may be relied on for a movement decision.
 PROBE_READING_MAX_AGE = 60.0
 #: Whether the queue may sweep the bed and start the next job by itself.
@@ -140,6 +143,7 @@ class AppState:
             keep_jobs=config.slicer.keep_jobs,
         )
         self.slice_jobs.add_listener(self._on_slice_progress)
+        self.slice_jobs.apply_bed_mesh = self._apply_print_mesh
 
         # ---- product / library domain -------------------------------------
         self.library = LibraryStore(self.db, self.layout)
@@ -683,6 +687,82 @@ class AppState:
             )
         await self.moonraker.start_print(filename)
 
+    # ------------------------------------------------------- bed mesh in prints
+    def print_mesh_mode(self) -> str:
+        mode = self.db.get_state(STATE_KEY_PRINT_MESH, "off")
+        return mode if mode in print_mesh.MODES else "off"
+
+    def set_print_mesh_mode(self, mode: str) -> None:
+        self.db.set_state(STATE_KEY_PRINT_MESH, mode)
+
+    async def _mesh_facts(self) -> Dict[str, Any]:
+        """What Klipper itself says about its mesh. Raises when it cannot."""
+        return await self.moonraker.query_objects(
+            {name: None for name in ("configfile", "bed_mesh", "exclude_object")}
+        )
+
+    async def print_mesh_report(self) -> Dict[str, Any]:
+        """Each choice, and what this printer has against it. Moves nothing."""
+        report: Dict[str, Any] = {"mode": self.print_mesh_mode(), "online": False, "options": []}
+        try:
+            facts = await self._mesh_facts()
+        except MoonrakerError:
+            return report
+        settings = (facts.get("configfile") or {}).get("settings") or {}
+        if not settings:
+            return report
+        mesh = facts.get("bed_mesh") or {}
+        saved = print_mesh.saved_profiles(mesh)
+        stored = {p["name"]: p["mesh"] for p in readings.mesh_profiles(mesh)}
+        report.update(
+            online=True,
+            options=[
+                {"mode": mode, "problem": print_mesh.problem(mode, settings, mesh)}
+                for mode in print_mesh.MODES
+            ],
+            profile=saved[0] if saved else "",
+            range_mm=(stored.get(saved[0]) or {}).get("range_mm") if saved else None,
+            # For files sliced elsewhere, Klipper's own ADAPTIVE=1. A setting
+            # Klipper read is listed even at its default, so this is the
+            # running version answering and not a guess from its number.
+            native={
+                "klipper": "adaptive_margin" in (settings.get("bed_mesh") or {}),
+                "exclude_object": "exclude_object" in facts,
+                "line": f"BED_MESH_CALIBRATE ADAPTIVE=1 ADAPTIVE_MARGIN={print_mesh.MARGIN_MM:g}",
+            },
+        )
+        return report
+
+    async def _apply_print_mesh(self, job: SliceJob, path: Path) -> None:
+        """Never fails the slice: a file without a mesh still prints, and the
+        job says it has none."""
+        mode = self.print_mesh_mode()
+        if mode == "off":
+            return
+        try:
+            facts = await self._mesh_facts()
+            settings = (facts.get("configfile") or {}).get("settings") or {}
+            mesh = facts.get("bed_mesh") or {}
+            reason = print_mesh.problem(mode, settings, mesh) if settings else "offline"
+            if reason:
+                outcome = print_mesh.MeshOutcome(mode, False, reason)
+            else:
+                plan = print_mesh.make_plan(mode, settings, mesh)
+                outcome = await asyncio.to_thread(print_mesh.apply, path, plan)
+        except MoonrakerError:
+            outcome = print_mesh.MeshOutcome(mode, False, "offline")
+        except Exception:  # noqa: BLE001
+            log.exception("Could not add the bed mesh to %s", path.name)
+            outcome = print_mesh.MeshOutcome(mode, False, "failed")
+        job.bed_mesh = outcome.as_dict()
+        job.logs.append(f"Bed mesh ({mode}): " + ("added" if outcome.applied else outcome.reason))
+
+    async def _drop_print_area_mesh(self) -> None:
+        """A cancelled print never reaches the line that clears its mesh."""
+        mesh = await self.moonraker.object_status("bed_mesh")
+        if mesh.get("profile_name") == readings.PRINT_AREA_PROFILE:
+            await self.moonraker.run_gcode("BED_MESH_CLEAR")
+
     def last_screws_measurement(self) -> Optional[Dict[str, Any]]:
         value = self.db.get_state(STATE_KEY_LAST_SCREWS)
         return value if isinstance(value, dict) else None
@@ -1028,6 +1108,8 @@ class AppState:
         # the mirror is what keeps a leftover file on the next boot meaningful.
         with contextlib.suppress(Exception):
             self.outage.clear()
+        with contextlib.suppress(Exception):
+            await self._drop_print_area_mesh()
 
         if result == "completed":
             await self._emit_event("print_finished", "Print finished", filename, filename)

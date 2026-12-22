@@ -48,7 +48,9 @@ NEPTUNE_SETTINGS: Dict[str, Any] = {
         "screw6": [298.0, 270.0], "screw6_name": "rear right",
         "screw_thread": "CW-M4",
     },
-    "extruder": {"min_extrude_temp": 170.0, "max_temp": 300.0},
+    "extruder": {"min_extrude_temp": 170.0, "max_temp": 300.0, "control": "pid",
+                 "pid_kp": 22.2, "pid_ki": 1.08, "pid_kd": 114.0},
+    "heater_bed": {"max_temp": 110.0, "control": "watermark"},
 }
 
 
@@ -92,6 +94,8 @@ class FakePrinter:
         self.drop_answers: set[str] = set()   # run it, then lose the reply
         self.lose_saves = False               # SAVE_CONFIG that does not stick
         self.config_unreadable = False
+        self.tuned = {"extruder": (24.512, 1.311, 114.581), "heater_bed": (66.112, 0.981, 1114.2)}
+        self.tuning_polls = 0                 # polls a lost PID test keeps heating for
         self.restart_polls = 2                # status polls until ready again
         self._restarting = 0
         self.estop_works = True
@@ -197,7 +201,7 @@ class FakePrinter:
                 "axis_minimum": [self.settings[f"stepper_{a}"]["position_min"] for a in "xyz"] + [0],
                 "axis_maximum": [self.settings[f"stepper_{a}"]["position_max"] for a in "xyz"] + [0],
             },
-            "extruder": {"temperature": self.nozzle, "target": self.nozzle_target},
+            "extruder": {"temperature": self.nozzle, "target": self._heating() or self.nozzle_target},
             "heater_bed": {"temperature": 23.0, "target": self.bed_target},
             "gcode_move": {"homing_origin": [0.0, 0.0, self.gcode_offset, 0.0]},
             "idle_timeout": {"state": "Ready"},
@@ -225,6 +229,11 @@ class FakePrinter:
             objects["bed_mesh"] = {**empty, **(self.mesh or {}), "profiles": self.profiles}
         return objects
 
+    def _heating(self) -> float:
+        """A PID test whose answer was lost, still going for a few polls."""
+        self.tuning_polls = max(0, self.tuning_polls - 1)
+        return 210.0 if self.tuning_polls else 0.0
+
     def _manual_status(self) -> Dict[str, Any]:
         z, past = self.position[2], sorted(self.manual["past"])  # type: ignore[index]
         lower = [p for p in past if p < z - 1e-9]
@@ -246,7 +255,7 @@ class FakePrinter:
         self._clock += 0.01
         self.console.append({"message": line, "time": self._clock, "type": "command"})
         if word in {"G28", "PROBE_CALIBRATE", "SCREWS_TILT_CALCULATE", "BED_MESH_CALIBRATE",
-                    "BED_SCREWS_ADJUST", "PROBE_ACCURACY"} and self.move_seconds:
+                    "BED_SCREWS_ADJUST", "PROBE_ACCURACY", "PID_CALIBRATE"} and self.move_seconds:
             await asyncio.sleep(self.move_seconds)
         if word in self.errors:
             if word == "TESTZ":
@@ -434,6 +443,17 @@ class FakePrinter:
         value = self.settings["probe"]["z_offset"] - self.gcode_offset
         self.pending = {**self.pending, "probe": {"z_offset": f"{value:.3f}"}}
 
+    def _do_pid_calibrate(self, line: str) -> None:
+        # pid_calibrate.py: the option names keep their capitals, and the heater
+        # is off again by the time the command answers.
+        heater, target = self._param(line, "HEATER") or "", float(self._param(line, "TARGET") or 0)
+        if target > self.settings[heater]["max_temp"]:
+            raise GCodeError(f"Requested temperature ({target:.1f}) out of range")
+        kp, ki, kd = self.tuned[heater]
+        self.pending = {**self.pending, heater: {
+            "control": "pid", "pid_Kp": f"{kp:.3f}", "pid_Ki": f"{ki:.3f}", "pid_Kd": f"{kd:.3f}"}}
+        self._say(f"PID parameters: pid_Kp={kp:.3f} pid_Ki={ki:.3f} pid_Kd={kd:.3f}")
+
     def _do_save_config(self, _: str) -> None:
         if not self.lose_saves:
             for section, options in self.pending.items():
@@ -443,6 +463,10 @@ class FakePrinter:
                 self.autosave.setdefault(section, {}).update(options)
                 if "z_offset" in options:
                     self.settings[section]["z_offset"] = float(options["z_offset"])
+                if "pid_Kp" in options:
+                    self.settings[section].update(
+                        control="pid", pid_kp=float(options["pid_Kp"]),
+                        pid_ki=float(options["pid_Ki"]), pid_kd=float(options["pid_Kd"]))
         else:
             self.profiles = {}
         self._restart(keep_pending=False)

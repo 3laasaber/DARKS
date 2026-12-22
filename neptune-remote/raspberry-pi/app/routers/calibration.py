@@ -14,6 +14,7 @@ from ..deps import get_state
 from ..emergency import emergency_stop
 from ..moonraker import MoonrakerError
 from ..security import require_token
+from ..slicer.bed_mesh import MODES
 from ..state import AppState
 
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -46,6 +47,10 @@ class ActionRequest(BaseModel):
 class LiveZRequest(BaseModel):
     delta: float
     request_id: str = Field(min_length=8, max_length=64)
+
+
+class PrintMeshRequest(BaseModel):
+    mode: str
 
 
 class MeshProfileRequest(BaseModel):
@@ -151,6 +156,28 @@ async def mesh_profile(payload: MeshProfileRequest, state: AppState = Depends(ge
         raise refused(error) from error
     except MoonrakerError as error:
         raise link_failed(error) from error
+
+
+@router.get("/calibration/print-mesh")
+async def print_mesh(state: AppState = Depends(get_state)) -> Dict[str, Any]:
+    """Which mesh the files sliced here use, and what this printer allows."""
+    return await state.print_mesh_report()
+
+
+@router.put("/calibration/print-mesh")
+async def set_print_mesh(payload: PrintMeshRequest, state: AppState = Depends(get_state)) -> Dict[str, Any]:
+    """Changes only what goes into files sliced from now on."""
+    if payload.mode not in MODES:
+        raise refused(CalibrationRefused("print_mesh.unknown", status=422))
+    if payload.mode != "off":
+        report = await state.print_mesh_report()
+        if not report["online"]:
+            raise refused(CalibrationRefused("print_mesh.offline", status=502))
+        problem = next(o["problem"] for o in report["options"] if o["mode"] == payload.mode)
+        if problem:
+            raise refused(CalibrationRefused(f"print_mesh.{problem}"))
+    state.set_print_mesh_mode(payload.mode)
+    return await state.print_mesh_report()
 
 
 # --------------------------------------------------------------- link + stop

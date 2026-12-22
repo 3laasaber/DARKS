@@ -22,6 +22,9 @@ def config(tmp_path: Path) -> AppConfig:
     cfg.paths.gcode_dir = str(tmp_path / "data" / "gcode")
     cfg.paths.database = str(tmp_path / "data" / "neptune.db")
     cfg.paths.profiles_dir = str(BASE_DIR / "profiles")
+    # The default is a folder in the home directory, which would carry one
+    # test's settings into the next.
+    cfg.storage.root = str(tmp_path / "storage")
     cfg.power.provider = "demo"
     cfg.history.enabled = True
     cfg.ensure_directories()

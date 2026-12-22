@@ -1,4 +1,4 @@
-"""The calibration sessions: probe Z offset, bed screws, bed mesh.
+"""The calibration sessions: probe Z offset, bed screws, bed mesh, heater PID.
 
 How this differs from the wizard it replaces
 --------------------------------------------
@@ -42,7 +42,7 @@ from . import readings
 
 log = logging.getLogger("neptune.calibration")
 
-KINDS = ("z_offset", "screws", "bed_screws", "mesh", "z_apply")
+KINDS = ("z_offset", "screws", "bed_screws", "mesh", "z_apply", "pid")
 
 #: The nudges offered during the paper test, millimetres.
 FINE_STEPS = (0.01, 0.025, 0.05, 0.1)
@@ -63,6 +63,10 @@ RAISE_MM = 10.0
 SUPERVISION_EXPIRES = 600.0
 RESTART_TIMEOUT = 120.0
 POLL_SECONDS = 1.0
+#: The longest a heater test is waited for once its answer has been lost.
+TUNING_TIMEOUT = 45 * 60.0
+#: Below this the nozzle is close enough to the bed to mark it while heating.
+CLEAR_OF_BED_MM = 10.0
 
 PROFILE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -137,6 +141,9 @@ class Session:
                 "prepare": ["measure"],
                 "measured": ["save", "measure", "discard"],
             },
+            # From the review the other heater can be tuned too, so one save
+            # and one restart cover both.
+            "pid": {"prepare": ["tune"], "review": ["save", "tune", "discard"]},
         }
         return table.get(self.kind, {}).get(self.phase, []) + ["abort"]
 
@@ -269,7 +276,7 @@ class CalibrationEngine:
             add("app_idle", "fail", what=external)
 
         section = readings.probe_section_name(settings, status.get("probe") or {})
-        needs_probe = kind != "bed_screws"
+        needs_probe = kind not in {"bed_screws", "pid"}
         if needs_probe:
             add("probe_configured", "ok" if section else "fail")
             if section:
@@ -289,6 +296,15 @@ class CalibrationEngine:
         if needs_probe and section:
             has_home = "safe_z_home" in settings or "homing_override" in settings
             add("safe_home", "ok" if has_home else "warn")
+
+        heaters = readings.tunable_heaters(settings) if kind == "pid" else []
+        if kind == "pid":
+            add("heaters", "ok" if heaters else "fail")
+            toolhead = status.get("toolhead") or {}
+            height = readings.number((toolhead.get("position") or [0, 0, None])[2])
+            if "z" in str(toolhead.get("homed_axes") or "") and height is not None:
+                near = height < CLEAR_OF_BED_MM
+                add("nozzle_clear", "warn" if near else "ok", height=round(height, 1))
 
         nozzle = readings.number((status.get("extruder") or {}).get("temperature")) or 0.0
         targets = [
@@ -315,6 +331,8 @@ class CalibrationEngine:
         if required in {"screws_tilt_adjust", "bed_screws"}:
             payload["screws"] = readings.screw_layout(settings, required)
             payload["thread"] = readings.thread_info(settings)
+        if kind == "pid":
+            payload["heaters"] = heaters
         return payload
 
     @staticmethod
@@ -385,6 +403,9 @@ class CalibrationEngine:
             session.data["layout"] = ready["screws"]
             session.data["thread"] = ready["thread"]
             session.data["history"] = []
+        if kind == "pid":
+            session.data["heaters"] = ready["heaters"]
+            session.data["tuned"] = []
         if kind == "mesh":
             session.data["previous"] = self._load("calibration.mesh_last", None)
         session.busy = ""
@@ -487,6 +508,19 @@ class CalibrationEngine:
             if not PROFILE_RE.match(name):
                 raise CalibrationRefused("calib.bad_profile", status=422)
             return (lambda: self._do_mesh(session, name)), "homing"
+        if action == "tune":
+            heater = next(
+                (h for h in session.data["heaters"] if h["id"] == params.get("heater")), None
+            )
+            target = readings.number(params.get("target"))
+            if heater is None or target is None:
+                raise CalibrationRefused("calib.bad_target", status=422)
+            if not heater["min_target"] <= target <= heater["max_target"]:
+                raise CalibrationRefused(
+                    "calib.bad_target", status=422,
+                    min=heater["min_target"], max=heater["max_target"],
+                )
+            return (lambda: self._do_tune(session, heater, round(target))), "tuning"
         if action == "begin":
             if params.get("offset_trusted") is not True:
                 raise CalibrationRefused("calib.offset_not_confirmed")
@@ -527,6 +561,7 @@ class CalibrationEngine:
         if session.abort_requested and not session.finished:
             session.error = None
             await self._leave_helper(session)
+            await self._note_pending(session)
             session.phase = "aborted"
         await self._changed(session)
 
@@ -562,8 +597,22 @@ class CalibrationEngine:
             await self._changed(session)
             return
         await self._leave_helper(session)
+        await self._note_pending(session)
         session.phase = "aborted"
         await self._changed(session)
+
+    async def _note_pending(self, session: Session) -> None:
+        """What an aborted session leaves in Klipper's memory.
+
+        Klipper keeps a measured value until it restarts, so any later
+        SAVE_CONFIG would still write it. Not something to leave unsaid.
+        """
+        try:
+            configfile = await self.moonraker.object_status("configfile")
+        except MoonrakerError:
+            return
+        session.data["saved"] = False
+        session.data["left_pending"] = sorted(readings.pending_items(configfile))
 
     async def _leave_helper(self, session: Session) -> None:
         """End Klipper's manual-probe / bed-screws tool, if it is open.
@@ -844,6 +893,14 @@ class CalibrationEngine:
     def _expected_after_save(
         self, session: Session, pending: Dict[str, Dict[str, str]]
     ) -> Dict[str, Any]:
+        if session.kind == "pid":
+            wanted = {row["id"]: row["new"] for row in session.data["tuned"]}
+            if not wanted:
+                raise _StepFailed("calib.nothing_pending")
+            for heater, terms in wanted.items():
+                if not self._same_terms(readings.pid_terms(pending.get(heater)), terms):
+                    raise _StepFailed("calib.pending_changed")
+            return {"pid": wanted}
         if session.kind == "mesh":
             name = f"bed_mesh {session.data.get('profile')}"
             if name not in pending:
@@ -883,6 +940,16 @@ class CalibrationEngine:
 
     async def _verify_saved(self, session: Session, expected: Dict[str, Any]) -> None:
         """The number is saved when the restarted printer says so, not before."""
+        if "pid" in expected:
+            configfile = await self.moonraker.object_status("configfile")
+            settings = configfile.get("settings") or {}
+            for heater, terms in expected["pid"].items():
+                block = settings.get(heater) or {}
+                if block.get("control") != "pid" or not self._same_terms(
+                    readings.pid_terms(block), terms
+                ):
+                    raise _StepFailed("calib.not_persisted", heater, phase="failed")
+            return
         if "mesh" in expected:
             mesh = await self.moonraker.object_status("bed_mesh")
             stored = next(
@@ -916,6 +983,89 @@ class CalibrationEngine:
 
     async def _do_finish(self, session: Session) -> None:
         session.phase = "done"
+
+    # ================================================================== heaters
+    async def _do_tune(self, session: Session, heater: Dict[str, Any], target: int) -> None:
+        """PID_CALIBRATE: heat, let it swing around the target, measure.
+
+        Moves nothing. Klipper answers only when the test is over, minutes
+        later, and turns the heater off itself. Nothing short of an emergency
+        stop interrupts it, which the app says while it runs.
+        """
+        name = heater["id"]
+        status = await self._guard()
+        if self._klipper_helper(status):
+            raise _StepFailed("calib.check.no_other_tool")
+        earlier = readings.pid_terms(
+            readings.pending_items(status.get("configfile") or {}).get(name)
+        )
+        started = self._clock()
+        session.data["tuning"] = {"heater": name, "target": target, "started_at": started}
+        await self._changed(session)
+        lost = False
+        try:
+            await self.moonraker.run_gcode(f"PID_CALIBRATE HEATER={name} TARGET={target}")
+        except MoonrakerError as error:
+            if error.kind == FailureKind.REJECTED:
+                raise _StepFailed("calib.tuning_failed", error.message)
+            if error.kind != FailureKind.OUTCOME_UNKNOWN:
+                raise
+            # The heater may well be on. Watch it until it is off rather than
+            # offer a button that would queue a second test behind the first.
+            log.info("Lost the answer to PID_CALIBRATE; watching the heater instead")
+            lost = True
+            await self._wait_for_heater(name)
+        finally:
+            session.data["tuning"] = None
+
+        configfile = await self.moonraker.object_status("configfile")
+        pending = readings.pending_items(configfile)
+        terms = readings.pid_terms(pending.get(name))
+        if terms is None or (lost and self._same_terms(terms, earlier)):
+            raise _StepFailed("calib.no_pid_result")
+
+        row = {
+            "id": name, "target": target, "old": heater["pid"], "new": terms,
+            "control": heater["control"], "seconds": round(self._clock() - started),
+        }
+        tuned = [r for r in session.data["tuned"] if r["id"] != name] + [row]
+        session.data["tuned"] = tuned
+        names = [r["id"] for r in tuned]
+        session.data["review"] = {
+            "section": ", ".join(names),
+            "also_saved": sorted(section for section in pending if section not in names),
+        }
+        session.data["confirm_token"] = ";".join(
+            f"{r['id']}=" + ",".join(f"{r['new'][term]:.3f}" for term in readings.PID_TERMS)
+            for r in tuned
+        )
+        session.phase = "review"
+
+    @staticmethod
+    def _same_terms(a: Optional[Dict[str, float]], b: Optional[Dict[str, float]]) -> bool:
+        if a is None or b is None:
+            return False
+        return all(abs(a[term] - b[term]) < 5e-4 for term in readings.PID_TERMS)
+
+    async def _wait_for_heater(self, name: str) -> None:
+        """Until Klipper has turned ``name`` off, however the link behaves."""
+        deadline = self._clock() + TUNING_TIMEOUT
+        while self._clock() < deadline:
+            await asyncio.sleep(self._poll)
+            try:
+                status = await self._query("webhooks", name)
+            except MoonrakerError:
+                continue
+            webhooks = status.get("webhooks") or {}
+            if str(webhooks.get("state") or "ready") != "ready":
+                raise _StepFailed(
+                    "conn.klippy_shutdown", str(webhooks.get("state_message") or ""),
+                    phase="failed",
+                )
+            target = readings.number((status.get(name) or {}).get("target"))
+            if target is not None and target <= 0:
+                return
+        raise _StepFailed("calib.tuning_failed")
 
     # ================================================================== screws
     async def _do_screws(self, session: Session) -> None:

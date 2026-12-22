@@ -62,6 +62,7 @@ class ResumeError(RuntimeError):
 
 _S_VALUE = re.compile(rb"\bS(-?[0-9.]+)")
 _F_VALUE = re.compile(rb"\bF([0-9.]+)")
+_MESH_LOAD = re.compile(rb"\bLOAD=([A-Za-z0-9_-]+)", re.I)
 
 
 @dataclass
@@ -84,6 +85,9 @@ class MachineState:
     x: Optional[float] = None
     y: Optional[float] = None
     z: Optional[float] = None
+    #: The stored bed mesh the print loaded, and whether it measured its own.
+    mesh_profile: str = ""
+    measured_mesh: bool = False
 
     @property
     def fan_percent(self) -> Optional[float]:
@@ -137,6 +141,12 @@ def state_at_layer(path: Path, index: PreviewIndex, layer: int) -> MachineState:
                 state.fan_speed = float(match.group(1)) if match else 255.0
             elif word == b"M107":
                 state.fan_speed = 0.0
+            elif word == b"BED_MESH_PROFILE":
+                match = _MESH_LOAD.search(stripped)
+                if match:
+                    state.mesh_profile = match.group(1).decode()
+            elif word == b"BED_MESH_CALIBRATE":
+                state.measured_mesh = True
             elif word == b"M82":
                 state.absolute_extrusion = True
             elif word == b"M83":
@@ -238,6 +248,13 @@ def assess(
             "في printer.cfg."
         )
 
+    if state.measured_mesh:
+        # Measuring again would drive the probe into the part.
+        safety.warnings_ar.append(
+            "الطبعة دي كانت قايسة السرير لنفسها، ومينفعش نقيسه تاني والقطعة عليه. "
+            "ممكن أول طبقة بعد الاستكمال تبقى أعلى أو أوطى شوية من اللي تحتها."
+        )
+
     if state.nozzle_temp is None or state.bed_temp is None:
         safety.warnings_ar.append(
             "مش لاقي درجات الحرارة في الملف - هتحتاج تحطها بإيدك قبل ما تكمل."
@@ -317,6 +334,10 @@ def build_preamble(
             "; rather than measured. This is why [force_move] is required.",
             f"SET_KINEMATIC_POSITION Z={z + TRAVEL_CLEARANCE_MM:.3f}",
         ]
+
+    if state.mesh_profile:
+        # Every layer below followed this shape, so the rest has to as well.
+        lines.append(f"BED_MESH_PROFILE LOAD={state.mesh_profile}")
 
     lines.append("G90")
     lines.append(f"G1 Z{z + TRAVEL_CLEARANCE_MM:.3f} F600")

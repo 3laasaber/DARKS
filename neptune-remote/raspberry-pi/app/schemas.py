@@ -814,6 +814,9 @@ class SliceJob(BaseModel):
     #: the request: a layer that turned out not to exist fails the job instead
     #: of appearing here.
     color_changes: List[AppliedColorChange] = Field(default_factory=list)
+    #: Whether this file applies a bed mesh, and why not when it does not.
+    #: None when the user has not asked for one.
+    bed_mesh: Optional[Dict[str, Any]] = None
     request: Optional[SliceRequest] = None
     engine: str = ""
 

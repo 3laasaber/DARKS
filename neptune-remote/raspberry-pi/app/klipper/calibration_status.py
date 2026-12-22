@@ -198,7 +198,7 @@ def _screws_item(config: ParsedConfig, last: Optional[Dict[str, Any]]) -> Calibr
     )
 
 
-def _mesh_item(config: ParsedConfig) -> CalibrationItem:
+def _mesh_item(config: ParsedConfig, prints_use_mesh: bool) -> CalibrationItem:
     title = "خريطة السرير (Bed mesh)"
 
     if not config.has_bed_mesh:
@@ -225,7 +225,7 @@ def _mesh_item(config: ParsedConfig) -> CalibrationItem:
     # A saved mesh that nothing loads is not applied to a single print. This is
     # the quietest failure in the whole bed story: everything looks calibrated
     # and none of it reaches the nozzle.
-    if not _print_start_loads_mesh(config):
+    if not prints_use_mesh and not _print_start_loads_mesh(config):
         codes.append("mesh_not_loaded")
         warnings.append(
             "الخريطة محفوظة بس مفيش حاجة بتحمّلها. من غير BED_MESH_PROFILE LOAD "
@@ -264,7 +264,11 @@ def _print_start_loads_mesh(config: ParsedConfig) -> bool:
 
 
 def build_status(
-    config: ParsedConfig, last_screws: Optional[Dict[str, Any]] = None
+    config: ParsedConfig,
+    last_screws: Optional[Dict[str, Any]] = None,
+    *,
+    #: The files sliced here bring the mesh themselves.
+    prints_use_mesh: bool = False,
 ) -> Dict[str, Any]:
     """The three bed calibrations, in the order they have to be done.
 
@@ -275,7 +279,7 @@ def build_status(
     items = [
         _screws_item(config, last_screws),
         _z_offset_item(config),
-        _mesh_item(config),
+        _mesh_item(config, prints_use_mesh),
     ]
 
     outstanding = [item for item in items if not item.ok]

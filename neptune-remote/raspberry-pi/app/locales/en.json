@@ -532,5 +532,6 @@
  "سريع": "Fast",
  "غيّر لون الفيلامنت": "Change the filament colour",
  "الطابور وقف": "The queue stopped",
- "مقدرتش أزق القطعة": "The part could not be pushed off"
+ "مقدرتش أزق القطعة": "The part could not be pushed off",
+ "الطبعة دي كانت قايسة السرير لنفسها، ومينفعش نقيسه تاني والقطعة عليه. ممكن أول طبقة بعد الاستكمال تبقى أعلى أو أوطى شوية من اللي تحتها.": "This print measured the bed for itself, and it cannot be measured again with the part on it. The first resumed layer may sit slightly higher or lower than the one below."
 }
