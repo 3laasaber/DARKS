@@ -124,7 +124,7 @@ struct AccountsView: View {
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month)) { _ in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).locale(Format.locale))
                 }
             }
             .frame(height: 190)

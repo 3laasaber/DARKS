@@ -60,7 +60,7 @@ struct TemperatureView: View {
         // macro is what the slider shows.
         .onChange(of: snapshot.nozzleTarget) { _, value in nozzleTarget = value }
         .onChange(of: snapshot.bedTarget) { _, value in bedTarget = value }
-        .sheet(isPresented: $showingPresetEditor) {
+        .appSheet(isPresented: $showingPresetEditor) {
             PresetEditorView(preset: editingPreset)
                 .presentationDetents([.medium])
         }
@@ -120,7 +120,7 @@ struct TemperatureView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.hour().minute())
+                        AxisValueLabel(format: .dateTime.hour().minute().locale(Format.locale))
                     }
                 }
                 .frame(height: 180)
@@ -192,7 +192,7 @@ struct TemperatureView: View {
                     Label(L.t("temperature.set"), systemImage: "checkmark")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .tint(tint)
 
                 Button {
@@ -229,7 +229,7 @@ struct TemperatureView: View {
             ForEach(settings.temperaturePresets) { preset in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(preset.name)
+                        Text(preset.title)
                             .font(.subheadline.weight(.semibold))
                         Text("\(Int(preset.nozzle))° / \(Int(preset.bed))°")
                             .font(.caption)
@@ -392,7 +392,7 @@ struct PreheatSheet: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.name).font(.headline)
+                                Text(preset.title).font(.headline)
                                 Text("\(L.t("temperature.nozzle")) \(Int(preset.nozzle))°  ·  \(L.t("temperature.bed")) \(Int(preset.bed))°")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)

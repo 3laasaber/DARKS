@@ -52,7 +52,7 @@ struct PrinterCapabilitiesView: View {
         .task {
             if capabilities.isEmpty { printer.refreshCapabilities() }
         }
-        .sheet(item: $macroToRun) { macro in
+        .appSheet(item: $macroToRun) { macro in
             NavigationStack { macroSheet(macro) }
         }
     }
@@ -272,13 +272,13 @@ struct PrinterCapabilitiesView: View {
     private var motionSection: some View {
         Section {
             if let value = capabilities.maxVelocity {
-                InfoRow(titleKey: "speed.max_velocity", value: String(format: "%.0f mm/s", value))
+                InfoRow(titleKey: "speed.max_velocity", value: String(format: "%.0f \(Format.unit("mm/s"))", value))
             }
             if let value = capabilities.maxAccel {
                 InfoRow(titleKey: "speed.max_acceleration", value: String(format: "%.0f mm/s²", value))
             }
             if let value = capabilities.maxZVelocity {
-                InfoRow(titleKey: "", value: String(format: "max_z_velocity %.0f mm/s", value))
+                InfoRow(titleKey: "", value: String(format: "max_z_velocity %.0f \(Format.unit("mm/s"))", value))
             }
             if let value = capabilities.maxZAccel {
                 InfoRow(titleKey: "", value: String(format: "max_z_accel %.0f mm/s²", value))
@@ -286,7 +286,7 @@ struct PrinterCapabilitiesView: View {
             if let value = capabilities.squareCornerVelocity {
                 InfoRow(
                     titleKey: "speed.square_corner_velocity",
-                    value: String(format: "%.1f mm/s", value)
+                    value: String(format: "%.1f \(Format.unit("mm/s"))", value)
                 )
             }
         } header: {
@@ -416,7 +416,7 @@ struct PrinterCapabilitiesView: View {
                     Text(localized: "capabilities.run")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .tint(macro.needsConfirmation ? Theme.paused : Theme.accent)
             }
         }

@@ -50,7 +50,7 @@ struct FilamentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingAdd) {
+        .appSheet(isPresented: $showingAdd) {
             NavigationStack { AddSpoolView() }
         }
         .alert(L.t("filament.adjust"), isPresented: Binding(

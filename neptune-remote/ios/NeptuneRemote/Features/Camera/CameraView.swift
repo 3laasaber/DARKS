@@ -62,10 +62,10 @@ struct CameraView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $isFullscreen) {
+        .appCover(isPresented: $isFullscreen) {
             CameraFullscreenView(stream: stream, kind: settings.cameraKind, url: cameraURL)
         }
-        .sheet(isPresented: $showingShare) {
+        .appSheet(isPresented: $showingShare) {
             if let snapshotURL { ShareSheet(items: [snapshotURL]) }
         }
         // Full screen shows this same stream, and covering a view counts as
@@ -276,7 +276,7 @@ struct CameraView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
             }
             .padding(.horizontal)
             .padding(.bottom, 32)

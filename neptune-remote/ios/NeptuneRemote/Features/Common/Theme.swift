@@ -60,12 +60,22 @@ enum Theme {
         LinearGradient(colors: [Color(rgb: 0x3B82F6), Color(rgb: 0x60A5FA)], startPoint: .leading, endPoint: .trailing)
     }
 
-    static let nozzle = Color(red: 1.00, green: 0.45, blue: 0.25)
-    static let bed = Color(red: 0.30, green: 0.62, blue: 1.00)
-    static let printing = Color(red: 0.20, green: 0.78, blue: 0.55)
-    static let paused = Color(red: 1.00, green: 0.72, blue: 0.20)
+    // Bright on black; deeper on white, where the bright ones cannot be read.
+    static let nozzle = adaptive(light: 0xD1440C, dark: 0xFF7340)
+    static let bed = adaptive(light: 0x1D6FD8, dark: 0x4D9EFF)
+    static let printing = adaptive(light: 0x0B7F52, dark: 0x33C78C)
+    static let paused = adaptive(light: 0xA55F00, dark: 0xFFB833)
     static let danger = Color(red: 0.94, green: 0.28, blue: 0.30)
     static let idle = Color.secondary
+
+    /// Text and icons on a fill of `accent` or a status colour.
+    static let onAccent = adaptive(light: 0xFFFFFF, dark: 0x05202B)
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            UIColor(Color(rgb: traits.userInterfaceStyle == .dark ? dark : light))
+        })
+    }
 
     /// Grouped-background surfaces that read correctly in light and dark.
     static let cardFill = Color(uiColor: .secondarySystemGroupedBackground)

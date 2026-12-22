@@ -271,7 +271,7 @@ struct PlacementView: View {
                         Label(L.t("placement.auto.apply"), systemImage: "checkmark")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.large)
                 } else {
                     // Saying "it is already the best way up" is the useful
@@ -288,7 +288,7 @@ struct PlacementView: View {
             // answer on screen, asking again is a secondary action.
             if suggestion == nil {
                 Button(action: runAutoOrient) { autoOrientLabel }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.large)
                     .disabled(placement.isSuggesting)
             } else {

@@ -114,20 +114,29 @@ final class EveryScreenTests: XCTestCase {
             window.isHidden = false
             controller.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            XCTAssertGreaterThan(Self.colours(in: controller.view), 3, "\(name) drew nothing")
+            let picture = Self.picture(of: controller.view)
+            XCTAssertGreaterThan(Self.colours(in: picture), 3, "\(name) drew nothing")
+            // CI keeps these: nobody working on this app has a Mac to look with.
+            if let folder = ProcessInfo.processInfo.environment["SCREENS_DIR"] {
+                let file = "\(folder)/\(language.rawValue)-\(Int(size.width))-\(name).jpg"
+                try picture.jpegData(compressionQuality: 0.8)?.write(to: URL(fileURLWithPath: file))
+            }
+        }
+    }
+
+    private static func picture(of view: UIView) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
         }
     }
 
     /// How many different colours a screen has, sampled coarsely. A blank one
     /// has one, or two with a bar.
-    private static func colours(in view: UIView) -> Int {
+    private static func colours(in image: UIImage) -> Int {
         let width = 64, height = 128
         var pixels = [UInt32](repeating: 0, count: width * height)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
-        }
         guard let picture = image.cgImage else { return 0 }
         pixels.withUnsafeMutableBytes { buffer in
             let context = CGContext(

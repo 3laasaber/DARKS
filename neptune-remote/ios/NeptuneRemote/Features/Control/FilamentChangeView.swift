@@ -84,7 +84,7 @@ struct FilamentChangeView: View {
                         Task { await printer.setNozzleTarget(preset.nozzle) }
                     } label: {
                         VStack(spacing: 2) {
-                            Text(preset.name).font(.subheadline.weight(.semibold))
+                            Text(preset.title).font(.subheadline.weight(.semibold))
                             Text(Format.temperatureShort(preset.nozzle)).font(.caption)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -168,7 +168,7 @@ struct FilamentChangeView: View {
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: 34)
         }
-        .buttonStyle(.borderedProminent)
+        .prominentButton()
         .disabled(!canPush)
     }
 

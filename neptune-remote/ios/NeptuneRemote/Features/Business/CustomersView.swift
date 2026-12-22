@@ -58,7 +58,7 @@ struct CustomersView: View {
                     .accessibilityLabel(L.t("business.customer.new"))
             }
         }
-        .sheet(isPresented: $showingNew) { NavigationStack { NewCustomerView() } }
+        .appSheet(isPresented: $showingNew) { NavigationStack { NewCustomerView() } }
         .task { await business.load() }
         .refreshable { await business.load(force: true) }
     }

@@ -30,7 +30,7 @@ struct ConditionCard: View {
                     Label(label, systemImage: remedyIcon)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .tint(tint)
             }
 

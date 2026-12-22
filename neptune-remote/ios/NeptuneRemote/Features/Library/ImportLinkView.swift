@@ -82,7 +82,7 @@ struct ImportLinkView: View {
                 Label(L.t("import.start"), systemImage: "arrow.down.circle")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(!canImport)
         }

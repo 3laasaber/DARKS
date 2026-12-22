@@ -228,6 +228,18 @@ final class PresetTests: XCTestCase {
 
 final class FormatterTests: XCTestCase {
 
+    private var before = Format.locale
+    override func setUp() { before = Format.locale; Format.locale = Locale(identifier: "en") }
+    override func tearDown() { Format.locale = before }
+
+    func testArabicWritesItsOwnUnits() {
+        Format.locale = Locale(identifier: "ar")
+        XCTAssertEqual(Format.duration(5053), "\u{2067}1 س 24 د\u{2069}")
+        XCTAssertEqual(Format.duration(90000), "\u{2067}1 يوم 1 س\u{2069}")
+        XCTAssertEqual(Format.grams(12.94), "12.9 جم")
+        XCTAssertEqual(Format.millimetres(0.2, decimals: 2), "0.20 مم")
+    }
+
     func testDuration() {
         XCTAssertEqual(Format.duration(45), "45s")
         XCTAssertEqual(Format.duration(90), "1m 30s")

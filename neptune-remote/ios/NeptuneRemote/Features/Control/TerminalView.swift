@@ -35,7 +35,7 @@ struct TerminalView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingHistory) {
+        .appSheet(isPresented: $showingHistory) {
             CommandHistorySheet { selected in
                 command = selected
                 showingHistory = false
@@ -176,7 +176,7 @@ struct TerminalView: View {
                     .font(.headline)
                     .frame(width: 42, height: 42)
                     .background(Theme.accent, in: Circle())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
             }
             .buttonStyle(.plain)
             .disabled(command.trimmingCharacters(in: .whitespaces).isEmpty)

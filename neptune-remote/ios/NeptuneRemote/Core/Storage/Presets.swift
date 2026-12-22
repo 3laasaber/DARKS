@@ -128,3 +128,8 @@ struct SlicePreset: Codable, Identifiable, Equatable {
         SlicePreset(name: "Draft · Fast", printProfile: "fast", layerHeight: 0.28, infill: 12)
     ]
 }
+
+extension TemperaturePreset {
+    /// The name to show. Materials are the same word everywhere; "Custom" is not.
+    var title: String { isBuiltIn && name == "Custom" ? L.t("preset.custom") : name }
+}

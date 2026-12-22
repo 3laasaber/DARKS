@@ -55,7 +55,7 @@ struct WizardButton: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 if isWorking {
-                    ProgressView().tint(isProminent ? .white : tint)
+                    ProgressView().tint(isProminent ? Theme.onAccent : tint)
                 } else if let systemImage {
                     Image(systemName: systemImage)
                 }
@@ -65,7 +65,7 @@ struct WizardButton: View {
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: 54)
             .padding(.horizontal, 12)
-            .foregroundStyle(isProminent ? Color.white : tint)
+            .foregroundStyle(isProminent ? Theme.onAccent : tint)
             .glassSurface(
                 isProminent ? tint : tint.opacity(0.14),
                 isInteractive: isEnabled,
@@ -122,11 +122,11 @@ struct WizardSteps: View {
                         if index < current {
                             Image(systemName: "checkmark")
                                 .font(.caption2.weight(.heavy))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onAccent)
                         } else {
                             Text(verbatim: "\(index + 1)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(index == current ? Color.white : Color.secondary)
+                                .foregroundStyle(index == current ? Theme.onAccent : Color.secondary)
                         }
                     }
                     Text(localized: key)

@@ -62,7 +62,7 @@ struct VideosView: View {
         .background(Theme.pageFill)
         .navigationTitle(L.t("video.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $playing) { video in
+        .appSheet(item: $playing) { video in
             if let url = media.videoURL(video) {
                 VideoPlayer(player: AVPlayer(url: url))
                     .ignoresSafeArea()

@@ -110,7 +110,7 @@ struct ColorChangeWaitingCard: View {
                 Label(L.t("action.resume"), systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(isResuming)
         }

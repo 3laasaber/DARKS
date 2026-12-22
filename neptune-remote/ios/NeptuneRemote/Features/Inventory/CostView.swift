@@ -33,7 +33,7 @@ struct CostView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingSettings) {
+        .appSheet(isPresented: $showingSettings) {
             NavigationStack { CostSettingsView() }
         }
         .task {
@@ -50,7 +50,7 @@ struct CostView: View {
         VStack(spacing: 14) {
             LabelledSlider(
                 titleKey: "filament.material", value: $grams, range: 1...2_000,
-                step: 1, unit: " g"
+                step: 1, unit: " \(Format.unit("g"))"
             ) { _ in Task { await calculate() } }
 
             VStack(alignment: .leading, spacing: 6) {

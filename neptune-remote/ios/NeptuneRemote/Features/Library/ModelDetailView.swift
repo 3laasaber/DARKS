@@ -54,12 +54,12 @@ struct ModelDetailView: View {
             await library.refreshItem(id: itemID)
             if let item { cost = await inventory.costFor(item: item) }
         }
-        .sheet(isPresented: $showingPrintSheet) {
+        .appSheet(isPresented: $showingPrintSheet) {
             if let item {
                 NavigationStack { OneTapPrintView(item: item) }
             }
         }
-        .sheet(isPresented: $showing3D) {
+        .appSheet(isPresented: $showing3D) {
             if let item {
                 NavigationStack { LibraryModelViewer(item: item) }
             }
@@ -186,7 +186,7 @@ struct ModelDetailView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
         }
         .buttonStyle(.plain)
     }

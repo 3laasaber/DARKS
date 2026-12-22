@@ -128,16 +128,28 @@ jobs:
         run: python3 scripts/generate_xcodeproj.py
 
       - name: iOS unit tests
+        env:
+          TEST_RUNNER_SCREENS_DIR: /tmp/every-screen
         # pipefail matters: without it the pipe through xcbeautify swallows
         # xcodebuild's exit status and a failing build reports success.
         run: |
           set -o pipefail
+          mkdir -p "${TEST_RUNNER_SCREENS_DIR}"
           xcodebuild test \
             -project ios/NeptuneRemote.xcodeproj \
             -scheme NeptuneRemote \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify
+
+      - name: Upload every screen, as the tests saw it
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: every-screen
+          path: /tmp/every-screen/*.jpg
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Build the unsigned IPA
         run: bash ./scripts/build_unsigned_ipa.sh

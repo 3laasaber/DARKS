@@ -199,7 +199,7 @@ struct EjectPartCard: View {
                 Label(L.t("eject.cool_then_eject"), systemImage: "snowflake")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(printer.isBusy)
         } else {
@@ -209,7 +209,7 @@ struct EjectPartCard: View {
                 Label(L.t("eject.action"), systemImage: "arrow.down.to.line")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(isPrinting || printer.isBusy)
         }

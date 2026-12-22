@@ -83,7 +83,7 @@ struct RootView: View {
             .tabItem { Label(L.t("more.title"), systemImage: "ellipsis.circle.fill") }
             .tag(Tab.more)
         }
-        .sheet(isPresented: $showingSettings) {
+        .appSheet(isPresented: $showingSettings) {
             NavigationStack { SettingsView() }
         }
         // Above every tab, so no command can be refused in silence just

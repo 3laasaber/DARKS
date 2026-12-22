@@ -52,7 +52,7 @@ struct SliceAdvancedView: View {
                     value: $slicing.retractionZHop,
                     range: 0...1,
                     step: 0.05,
-                    unit: " mm"
+                    unit: " \(Format.unit("mm"))"
                 )
             } header: {
                 Text(localized: "slicer.section.retraction")
@@ -79,7 +79,7 @@ struct SliceAdvancedView: View {
                         value: $slicing.supportZDistance,
                         range: 0...0.4,
                         step: 0.05,
-                        unit: " mm"
+                        unit: " \(Format.unit("mm"))"
                     )
                     stepper(
                         "slicer.support_interface",

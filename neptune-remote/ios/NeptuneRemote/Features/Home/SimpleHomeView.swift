@@ -104,7 +104,7 @@ struct SimpleHomeView: View {
             // missing today.
             ToolbarItem(placement: .topBarTrailing) { AppMenu() }
         }
-        .sheet(isPresented: $showingIdeas) {
+        .appSheet(isPresented: $showingIdeas) {
             NavigationStack { IdeaFinderView().withLibraryDestinations() }
         }
         .refreshable {
@@ -229,7 +229,7 @@ struct SimpleHomeView: View {
                 .foregroundStyle(Theme.emberWarm)
                 .monospacedDigit()
                 if let finish = snapshot.estimatedFinishDate {
-                    Label(finish.formatted(date: .omitted, time: .shortened), systemImage: "flag.checkered")
+                    Label(Format.time(finish), systemImage: "flag.checkered")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.white.opacity(0.7))
                 }
@@ -371,7 +371,7 @@ struct SimpleHomeView: View {
                 }
         }
         .shadow(color: tint.opacity(0.35), radius: 14, x: 0, y: 6)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.onAccent)
     }
 
     // MARK: - Things that need attention

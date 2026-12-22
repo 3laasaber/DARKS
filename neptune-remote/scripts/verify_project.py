@@ -297,6 +297,20 @@ def doctor_sentences(source: str) -> set[str]:
     return said
 
 
+def check_sheets_follow_the_app_language() -> None:
+    """A plain `.sheet` takes its direction from the phone, so an Arabic app on
+    an English phone lays it out backwards. `.appSheet` does not."""
+    print("\nSheets")
+    plain = [
+        f"{path.name}:{number}"
+        for path in sorted((IOS / "NeptuneRemote").rglob("*.swift"))
+        if path.name != "AppPresentation.swift"
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.search(r"\.(sheet|fullScreenCover)\(", line)
+    ]
+    check("every sheet follows the app's language", not plain, ", ".join(plain[:5]))
+
+
 def check_screens_are_reachable() -> None:
     """Every screen must be constructed from somewhere other than itself.
 
@@ -618,6 +632,7 @@ def main() -> int:
     check_project()
     check_swift_syntax()
     check_screens_are_reachable()
+    check_sheets_follow_the_app_language()
     check_localization()
     check_secrets()
     check_backend()

@@ -1177,7 +1177,7 @@ final class PrinterStore: ObservableObject {
         Haptics.impact(.medium)
         if nozzle, !(await setNozzleTarget(preset.nozzle)) { return }
         if bed, !(await setBedTarget(preset.bed)) { return }
-        lastMessage = L.t("temperature.preheating", preset.name)
+        lastMessage = L.t("temperature.preheating", preset.title)
     }
 
     func cooldown() async {

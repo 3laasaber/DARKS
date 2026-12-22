@@ -262,11 +262,11 @@ struct SpeedView: View {
             warning("speed.warning.advanced")
 
             LabelledSlider(titleKey: "speed.max_velocity", value: $maxVelocity,
-                           range: 50...max(printer.capabilities.maxVelocity ?? 600, 60), step: 10, unit: " mm/s")
+                           range: 50...max(printer.capabilities.maxVelocity ?? 600, 60), step: 10, unit: " \(Format.unit("mm/s"))")
             LabelledSlider(titleKey: "speed.max_acceleration", value: $maxAcceleration,
                            range: 500...max(printer.capabilities.maxAccel ?? 20_000, 600), step: 100, unit: " mm/s²")
             LabelledSlider(titleKey: "speed.square_corner_velocity", value: $squareCornerVelocity,
-                           range: 1...20, step: 0.5, unit: " mm/s")
+                           range: 1...20, step: 0.5, unit: " \(Format.unit("mm/s"))")
 
             Button {
                 Task {
@@ -280,7 +280,7 @@ struct SpeedView: View {
                 Label(L.t("speed.apply_limits"), systemImage: "checkmark")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
 
             Button(L.t("speed.reset_limits")) {
                 Task {

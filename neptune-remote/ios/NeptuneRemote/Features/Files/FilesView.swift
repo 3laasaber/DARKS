@@ -97,7 +97,7 @@ struct FilesView: View {
         // Same picker as the other two screens, for the same reason: this view
         // is rebuilt on every status refresh, and .fileImporter loses its
         // callback when that happens while the picker is open.
-        .sheet(isPresented: $showingImporter) {
+        .appSheet(isPresented: $showingImporter) {
             DocumentPicker(
                 contentTypes: importTypes,
                 allowsMultipleSelection: false,
@@ -118,10 +118,10 @@ struct FilesView: View {
             )
             .ignoresSafeArea()
         }
-        .sheet(isPresented: $showingShare) {
+        .appSheet(isPresented: $showingShare) {
             if let shareURL { ShareSheet(items: [shareURL]) }
         }
-        .sheet(isPresented: $showingChecklist) {
+        .appSheet(isPresented: $showingChecklist) {
             PrintChecklistView {
                 if let file = pendingPrint {
                     Task {

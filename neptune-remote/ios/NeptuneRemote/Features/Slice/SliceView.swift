@@ -84,7 +84,7 @@ struct SliceView: View {
         // with it: the file is selected, Open does nothing, and there is no
         // error anywhere. DocumentPicker keeps its delegate on a coordinator
         // UIKit retains, so a redraw behind the picker cannot detach it.
-        .sheet(isPresented: $showingImporter) {
+        .appSheet(isPresented: $showingImporter) {
             DocumentPicker(
                 contentTypes: modelTypes,
                 allowsMultipleSelection: false,
@@ -96,12 +96,12 @@ struct SliceView: View {
             )
             .ignoresSafeArea()
         }
-        .sheet(isPresented: $showingResult) {
+        .appSheet(isPresented: $showingResult) {
             if let job = slicing.job {
                 SliceResultView(job: job)
             }
         }
-        .sheet(isPresented: $showingChecklist) {
+        .appSheet(isPresented: $showingChecklist) {
             PrintChecklistView {
                 Task {
                     await slicing.printResult()
@@ -144,7 +144,7 @@ struct SliceView: View {
                 Label(L.t("slicer.import"), systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
 
             if let label = files.uploadProgressLabel {
                 HStack(spacing: 8) {
@@ -664,7 +664,7 @@ struct SliceView: View {
         } label: {
             HStack {
                 if slicing.isSlicing {
-                    ProgressView().controlSize(.small).tint(.white)
+                    ProgressView().controlSize(.small).tint(Theme.onAccent)
                 } else {
                     Image(systemName: "wand.and.rays")
                 }
@@ -674,7 +674,7 @@ struct SliceView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
         }
         .buttonStyle(.plain)
         .disabled(slicing.isSlicing || slicing.selectedModel == nil)
@@ -725,7 +725,7 @@ struct SliceView: View {
                         Label(L.t("slicer.print_now"), systemImage: "printer.fill")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                 }
             }
 
@@ -899,7 +899,7 @@ struct SliceResultView: View {
                             Label(L.t("slicer.print_now"), systemImage: "printer.fill")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .controlSize(.large)
 
                         Button {
@@ -925,12 +925,12 @@ struct SliceResultView: View {
                     Button(L.t("common.done")) { dismiss() }
                 }
             }
-            .sheet(isPresented: $showingShare) {
+            .appSheet(isPresented: $showingShare) {
                 if let shareURL {
                     ShareSheet(items: [shareURL])
                 }
             }
-            .sheet(isPresented: $showingChecklist) {
+            .appSheet(isPresented: $showingChecklist) {
                 PrintChecklistView {
                     Task {
                         await slicing.printResult()

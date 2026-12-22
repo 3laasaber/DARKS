@@ -78,7 +78,7 @@ struct OrdersView: View {
                     .accessibilityLabel(L.t("business.order.new"))
             }
         }
-        .sheet(isPresented: $showingNewOrder) { NavigationStack { NewOrderView() } }
+        .appSheet(isPresented: $showingNewOrder) { NavigationStack { NewOrderView() } }
         .task { await business.load() }
         .refreshable { await business.load(force: true) }
     }

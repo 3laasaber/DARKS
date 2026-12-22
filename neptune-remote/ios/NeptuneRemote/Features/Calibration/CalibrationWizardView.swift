@@ -199,7 +199,7 @@ struct CalibrationWizardView: View {
                 Text(localized: "calib.other_open.go")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
             }
             .buttonStyle(.plain)

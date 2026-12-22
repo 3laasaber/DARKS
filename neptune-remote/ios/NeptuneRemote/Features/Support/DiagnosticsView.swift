@@ -47,7 +47,7 @@ struct DiagnosticsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingShare) {
+        .appSheet(isPresented: $showingShare) {
             ShareSheet(items: shareItems)
         }
         .task { await support.runDiagnostics() }

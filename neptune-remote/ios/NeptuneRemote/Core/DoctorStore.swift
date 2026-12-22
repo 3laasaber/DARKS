@@ -432,33 +432,21 @@ final class DoctorStore: ObservableObject {
 // MARK: - Demo data
 
 enum DemoDoctor {
-    static let diagnosis = DiagnosisReport(
+    static var diagnosis: DiagnosisReport { DiagnosisReport(
         generatedAt: Date().timeIntervalSince1970,
         overall: "yellow",
-        summary: "2 things to look at.",
+        summary: L.t("demo.doctor.summary"),
         safeToPrint: true,
         criticalCount: 0,
-        warningCount: 2,
+        warningCount: 1,
         findings: [
-            DoctorFinding(
-                code: "bed_mesh_missing",
-                subsystem: "bed_mesh",
-                severity: "warning",
-                title: "There is no saved bed mesh.",
-                cause: "BED_MESH_CALIBRATE has not been run, or the result was never saved.",
-                recommendation: "Run a bed mesh - first layers on a 320 mm bed depend on it.",
-                autoFix: "bed_mesh_wizard",
-                autoFixLabel: "Run a bed mesh",
-                manualSteps: [],
-                detail: ""
-            ),
             DoctorFinding(
                 code: "accel_above_recommended",
                 subsystem: "config",
                 severity: "warning",
-                title: "max_accel is 6000 mm/s², above the 3000 recommended for a Neptune 3 Plus.",
-                cause: "Y carries the moving bed on this frame, so it is the axis most likely to skip steps.",
-                recommendation: "Lower it and run the Axis Health Test if you see layer shifts.",
+                title: L.t("demo.doctor.accel.title"),
+                cause: L.t("demo.doctor.accel.cause"),
+                recommendation: L.t("demo.doctor.accel.fix"),
                 autoFix: nil,
                 autoFixLabel: "",
                 manualSteps: [],
@@ -474,8 +462,8 @@ enum DemoDoctor {
             HealthCard(subsystem: "y_axis", health: "green", status: "Homed", detail: "-8 to 330 mm", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "z_axis", health: "green", status: "Homed", detail: "0 to 410 mm", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "probe", health: "green", status: "Open", detail: "", recommendation: "", checkedAt: 0),
-            HealthCard(subsystem: "z_offset", health: "green", status: "2.145 mm", detail: "Saved by SAVE_CONFIG", recommendation: "", checkedAt: 0),
-            HealthCard(subsystem: "bed_mesh", health: "yellow", status: "No saved mesh", detail: "", recommendation: "Run a bed mesh.", checkedAt: 0),
+            HealthCard(subsystem: "z_offset", health: "green", status: "1.425 mm", detail: "Saved by SAVE_CONFIG", recommendation: "", checkedAt: 0),
+            HealthCard(subsystem: "bed_mesh", health: "green", status: "Saved", detail: "default, petg", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "hotend", health: "green", status: "24.1 °C", detail: "", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "bed", health: "green", status: "23.4 °C", detail: "", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "part_cooling", health: "green", status: "Off", detail: "fan", recommendation: "", checkedAt: 0),
@@ -486,7 +474,7 @@ enum DemoDoctor {
             HealthCard(subsystem: "host", health: "green", status: "CPU 14%, 48 °C", detail: "", recommendation: "", checkedAt: 0),
             HealthCard(subsystem: "storage", health: "green", status: "82.0 GB free", detail: "", recommendation: "", checkedAt: 0)
         ]
-    )
+    ) }
 
     static let workflowOptions: [WorkflowOption] = [
         WorkflowOption(kind: "safe_home", title: "Home safely"),

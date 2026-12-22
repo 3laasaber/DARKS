@@ -324,7 +324,7 @@ struct JogView: View {
                 value: $settings.extrudeSpeed,
                 range: 1...20,
                 step: 1,
-                unit: " mm/s"
+                unit: " \(Format.unit("mm/s"))"
             )
 
             HStack(spacing: 12) {

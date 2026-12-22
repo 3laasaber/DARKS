@@ -338,7 +338,7 @@ struct BedMeshScreen: View {
                 Label(L.t("mesh.measure_new"), systemImage: "scope")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
             }
             .buttonStyle(.plain)

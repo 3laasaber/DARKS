@@ -36,7 +36,7 @@ struct AlertSettingsView: View {
             await alerts.load()
             await notifications.refreshAuthorizationStatus()
         }
-        .sheet(isPresented: $showingSetupGuide) {
+        .appSheet(isPresented: $showingSetupGuide) {
             NavigationStack { AlertSetupGuideView() }
         }
     }

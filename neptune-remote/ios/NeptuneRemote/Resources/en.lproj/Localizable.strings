@@ -2341,6 +2341,11 @@
 "slice.support.snug" = "Snug";
 "slice.support.organic" = "Organic";
 "capabilities.macro_while_printing" = "A print is loaded. A macro that moves the head or turns off a heater will ruin it.";
+"preset.custom" = "Custom";
+"demo.doctor.summary" = "1 thing to look at.";
+"demo.doctor.accel.title" = "max_accel is 6000 mm/s², above the 3000 recommended for a Neptune 3 Plus.";
+"demo.doctor.accel.cause" = "Y carries the moving bed on this frame, so it is the axis most likely to skip steps.";
+"demo.doctor.accel.fix" = "Lower it and run the Axis Health Test if you see layer shifts.";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";

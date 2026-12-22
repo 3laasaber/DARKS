@@ -237,7 +237,7 @@ struct ResumePrintView: View {
                 value: $primeMM,
                 range: 0...30,
                 step: 1,
-                unit: " mm"
+                unit: " \(Format.unit("mm"))"
             )
             Text(localized: "resume.prime.hint")
                 .font(.caption2)
@@ -276,7 +276,7 @@ struct ResumePrintView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(isBuilding)
         }

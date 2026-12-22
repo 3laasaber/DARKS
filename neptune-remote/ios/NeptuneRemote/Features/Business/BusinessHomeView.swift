@@ -37,9 +37,9 @@ struct BusinessHomeView: View {
                 .accessibilityLabel(L.t("business.order.new"))
             }
         }
-        .sheet(isPresented: $showingNewOrder) { NavigationStack { NewOrderView() } }
-        .sheet(isPresented: $showingExpense) { NavigationStack { NewExpenseView() } }
-        .sheet(isPresented: $showingCustomer) { NavigationStack { NewCustomerView() } }
+        .appSheet(isPresented: $showingNewOrder) { NavigationStack { NewOrderView() } }
+        .appSheet(isPresented: $showingExpense) { NavigationStack { NewExpenseView() } }
+        .appSheet(isPresented: $showingCustomer) { NavigationStack { NewCustomerView() } }
         .task { await business.load() }
         .refreshable { await business.load(force: true) }
     }

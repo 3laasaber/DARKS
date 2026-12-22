@@ -88,7 +88,7 @@ struct ProbeCheckView: View {
                 Label(L.t("probe.read_at_rest"), systemImage: "1.circle")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(doctor.isCheckingProbe)
 
@@ -144,7 +144,7 @@ struct ProbeCheckView: View {
                 Label(L.t("probe.accuracy.run"), systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(doctor.isCheckingProbe || !isHomed)
         }

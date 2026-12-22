@@ -111,10 +111,10 @@ struct LibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingIdeas) {
+        .appSheet(isPresented: $showingIdeas) {
             NavigationStack { IdeaFinderView().withLibraryDestinations() }
         }
-        .sheet(isPresented: $showingLinkImport) {
+        .appSheet(isPresented: $showingLinkImport) {
             NavigationStack { ImportLinkView() }
         }
         // A UIKit picker in a sheet, not .fileImporter. The importer's
@@ -123,7 +123,7 @@ struct LibraryView: View {
         // picker was open, the callback was lost and tapping Open did nothing
         // at all, with no error anywhere. DocumentPicker keeps the delegate on
         // a coordinator that UIKit retains, so a redraw cannot detach it.
-        .sheet(isPresented: $showingImporter) {
+        .appSheet(isPresented: $showingImporter) {
             DocumentPicker(
                 contentTypes: LibraryView.modelTypes,
                 onPick: { urls in
@@ -290,7 +290,7 @@ struct LibraryView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(selected ? Theme.accent : Theme.cardFill, in: Capsule())
-            .foregroundStyle(selected ? .white : .primary)
+            .foregroundStyle(selected ? Theme.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
     }

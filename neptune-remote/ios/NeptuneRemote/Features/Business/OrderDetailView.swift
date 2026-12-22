@@ -75,11 +75,11 @@ struct OrderDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingPayment) {
+        .appSheet(isPresented: $showingPayment) {
             NavigationStack { NewPaymentView(order: order) }
                 .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showingInvoice) {
+        .appSheet(isPresented: $showingInvoice) {
             NavigationStack { InvoiceView(order: order) }
         }
         .confirmationDialog(L.t("business.order.cancel.confirm"), isPresented: $confirmingCancel,

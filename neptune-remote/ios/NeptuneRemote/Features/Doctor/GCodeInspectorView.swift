@@ -119,7 +119,7 @@ struct GCodeInspectorView: View {
             if let feed = report.maxRequestedFeedrate {
                 InfoRow(
                     titleKey: "gcode.max_speed",
-                    value: String(format: "%.0f mm/s", feed / 60.0)
+                    value: String(format: "%.0f \(Format.unit("mm/s"))", feed / 60.0)
                 )
             }
             if let accel = report.maxRequestedAccel {
@@ -351,7 +351,7 @@ struct PreflightView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
                     .background(report.color, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                 }
                 .buttonStyle(.plain)
             }

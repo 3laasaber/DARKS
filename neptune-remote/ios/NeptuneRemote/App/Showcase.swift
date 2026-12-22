@@ -176,7 +176,8 @@ extension View {
             case .screws: ShowcaseCalibration(kind: .screws, moment: "measured")
             case .mesh: ShowcaseCalibration(kind: .mesh, moment: "measured")
             case .control: ControlView()
-            case .temperature: TemperatureView()
+            case .temperature:
+                TemperatureView().navigationTitle(L.t("control.section.temperature")).navigationBarTitleDisplayMode(.inline)
             case .diagnostics: NetworkDiagnosticsView()
             case .doctor: FixMyPrinterView()
             case .filament: FilamentChangeView()

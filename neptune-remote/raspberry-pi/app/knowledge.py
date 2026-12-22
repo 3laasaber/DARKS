@@ -134,7 +134,7 @@ ERROR_RULES: List[Dict[str, Any]] = [
         "explanation_ar": "الطابعة لا تعرف موقعها الحالي، فلا يمكن تحريكها قبل المعايرة.",
         "explanation_en": "The printer does not know where it is; home the axes before moving.",
         "causes_ar": ["بعد تشغيل الطابعة", "بعد M84 أو إيقاف طوارئ"],
-        "checks_ar": ["اضغط معايرة الكل (G28) من صفحة التحريك"],
+        "checks_ar": ["اضغط هومنج الكل (G28) من صفحة التحريك"],
     },
     {
         "code": "extrude_below_min_temp",
@@ -161,7 +161,7 @@ ERROR_RULES: List[Dict[str, Any]] = [
             "الطابعة غير معايرة",
         ],
         "checks_ar": [
-            "اعمل معايرة الكل ثم أعد المحاولة",
+            "اعمل هومنج الكل ثم أعد المحاولة",
             "تأكد أن الموديل داخل 320×320×400 مم",
         ],
     },

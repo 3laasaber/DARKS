@@ -95,7 +95,7 @@ struct ExpensesView: View {
                     .accessibilityLabel(L.t("business.expense.new"))
             }
         }
-        .sheet(isPresented: $showingNew) { NavigationStack { NewExpenseView() } }
+        .appSheet(isPresented: $showingNew) { NavigationStack { NewExpenseView() } }
         .onChange(of: business.period) { _, _ in Task { await business.reloadAccounts() } }
         .task { await business.load() }
     }

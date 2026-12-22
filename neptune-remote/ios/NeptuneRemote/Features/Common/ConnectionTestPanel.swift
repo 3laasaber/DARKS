@@ -123,6 +123,7 @@ struct ConnectionTestPanel: View {
     private func marker(_ value: Bool?) -> some View {
         if isTesting && value == nil {
             ProgressView().controlSize(.small)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         } else if let value {
             Image(systemName: value ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(value ? Theme.printing : Theme.danger)

@@ -109,7 +109,7 @@ struct CalibrationHubView: View {
                     HStack(spacing: 12) {
                         Text(verbatim: "\(index + 1)")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 28, height: 28)
                             .background(Theme.accent, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
@@ -296,12 +296,12 @@ struct ConfigVersionsView: View {
             }
             Button(L.t("common.cancel"), role: .cancel) { renaming = nil }
         }
-        .sheet(item: $diffTarget) { version in
+        .appSheet(item: $diffTarget) { version in
             NavigationStack {
                 ConfigDiffView(version: version, diff: diff)
             }
         }
-        .sheet(item: $restoreTarget) { version in
+        .appSheet(item: $restoreTarget) { version in
             NavigationStack {
                 RestoreConfirmView(version: version, preview: restorePreview)
             }

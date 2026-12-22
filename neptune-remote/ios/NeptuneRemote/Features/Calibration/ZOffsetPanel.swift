@@ -145,7 +145,7 @@ struct ZOffsetPanel: View {
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .foregroundStyle(isSelected ? Theme.onAccent : Color.primary)
                         .background(
                             isSelected ? Theme.accent : Color.primary.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -190,7 +190,7 @@ struct ZOffsetPanel: View {
             }
             .frame(maxWidth: .infinity, minHeight: 124)
             .padding(8)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .background(tint, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
             .opacity(enabled ? 1 : 0.35)
         }

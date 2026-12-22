@@ -33,7 +33,7 @@ struct VisionView: View {
         .background(Theme.pageFill)
         .navigationTitle(L.t("vision.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showingROI) {
+        .appSheet(isPresented: $showingROI) {
             NavigationStack { ROIPickerView() }
         }
         .refreshable {
@@ -335,7 +335,7 @@ struct ROIPickerView: View {
                         dismiss()
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(media.pendingROI == nil)
             }
 

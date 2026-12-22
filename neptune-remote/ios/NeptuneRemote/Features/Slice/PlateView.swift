@@ -274,7 +274,7 @@ struct PlateView: View {
                 Label(L.t("plate.auto"), systemImage: "wand.and.stars")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(isArranging)
 

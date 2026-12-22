@@ -91,7 +91,7 @@ struct OutageCard: View {
                     )
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
 
                 Text(localized: "alerts.outage.resume.note")

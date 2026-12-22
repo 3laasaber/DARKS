@@ -102,7 +102,8 @@ struct MeshSurfaceView: UIViewRepresentable {
             camera.camera = SCNCamera()
             camera.camera?.fieldOfView = 38
             camera.camera?.zNear = 0.01
-            camera.position = SCNVector3(0.9, 1.35, 2.1)
+            // Far enough that no corner leaves the card, however it is turned.
+            camera.position = SCNVector3(1.22, 1.82, 2.84)
             camera.look(at: SCNVector3(0, 0, 0))
             let ambient = SCNNode()
             ambient.light = SCNLight()

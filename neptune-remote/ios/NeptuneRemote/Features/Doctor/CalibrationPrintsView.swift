@@ -46,13 +46,13 @@ struct CalibrationPrintsView: View {
         .navigationTitle(L.t("calibration.prints.title"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await calibration.load() }
-        .sheet(item: Binding(
+        .appSheet(item: Binding(
             get: { calibration.generated.map(GeneratedTest.init) },
             set: { if $0 == nil { calibration.clearGenerated() } }
         )) { wrapper in
             NavigationStack { CalibrationResultView(test: wrapper.test) }
         }
-        .sheet(isPresented: $showingFirstLayer) {
+        .appSheet(isPresented: $showingFirstLayer) {
             NavigationStack { FirstLayerCheckView() }
         }
     }

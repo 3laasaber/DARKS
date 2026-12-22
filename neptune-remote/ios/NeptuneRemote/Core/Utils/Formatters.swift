@@ -10,6 +10,18 @@ enum Format {
         let minutes = (total % 3_600) / 60
         let secs = total % 60
 
+        if isArabic {
+            var parts = ["\(secs) ث"]
+            if days > 0 {
+                parts = ["\(days) يوم", "\(hours) س"]
+            } else if hours > 0 {
+                parts = ["\(hours) س", "\(minutes) د"]
+            } else if minutes > 0 {
+                parts = ["\(minutes) د", "\(secs) ث"]
+            }
+            // Isolated, so it keeps its order next to Latin text.
+            return "\u{2067}\(parts.joined(separator: " "))\u{2069}"
+        }
         if days > 0 { return "\(days)d \(hours)h" }
         if hours > 0 { return "\(hours)h \(minutes)m" }
         if minutes > 0 { return "\(minutes)m \(secs)s" }
@@ -68,7 +80,7 @@ enum Format {
 
     static func millimetres(_ value: Double?, decimals: Int = 1) -> String {
         guard let value, value.isFinite else { return "--" }
-        return String(format: "%.\(decimals)f mm", value)
+        return String(format: "%.\(decimals)f \(unit("mm"))", value)
     }
 
     static func coordinate(_ value: Double?) -> String {
@@ -78,12 +90,12 @@ enum Format {
 
     static func grams(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "--" }
-        return String(format: "%.1f g", value)
+        return String(format: "%.1f \(unit("g"))", value)
     }
 
     static func meters(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "--" }
-        return String(format: "%.2f m", value)
+        return String(format: "%.2f \(unit("m"))", value)
     }
 
     /// Takes Int64 because that is what the file-size APIs hand back, and a
@@ -103,6 +115,18 @@ enum Format {
     /// The locale dates are written in. Set by the app when its language
     /// changes; the widget, which shares this file, keeps the system's.
     static var locale: Locale = .autoupdatingCurrent
+
+    private static var isArabic: Bool { locale.language.languageCode == .arabic }
+
+    /// A unit as the app's language writes it.
+    static func unit(_ latin: String) -> String {
+        guard isArabic else { return latin }
+        return ["mm": "مم", "mm/s": "مم/ث", "g": "جم", "m": "م"][latin] ?? latin
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+    }
 
     static func date(_ timestamp: TimeInterval?) -> String {
         guard let timestamp, timestamp > 0 else { return "--" }
@@ -132,6 +156,6 @@ enum Format {
 
     static func speed(_ mmPerMinute: Double?) -> String {
         guard let mmPerMinute, mmPerMinute.isFinite else { return "--" }
-        return String(format: "%.0f mm/s", mmPerMinute / 60.0)
+        return String(format: "%.0f \(unit("mm/s"))", mmPerMinute / 60.0)
     }
 }

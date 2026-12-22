@@ -90,10 +90,10 @@ struct GCodeDetailView: View {
             metadata = await files.metadata(for: file)
             colorChanges = await files.colorChanges(for: file)
         }
-        .sheet(isPresented: $showingShare) {
+        .appSheet(isPresented: $showingShare) {
             if let shareURL { ShareSheet(items: [shareURL]) }
         }
-        .sheet(isPresented: $showingChecklist) {
+        .appSheet(isPresented: $showingChecklist) {
             PrintChecklistView {
                 Task {
                     let started = await files.startPrint(file)
@@ -204,7 +204,7 @@ struct GCodeDetailView: View {
                 Label(L.t("files.print"), systemImage: "printer.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(printer.snapshot.isActive)
 

@@ -150,7 +150,7 @@ struct SetupWizardView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
         }
         .task { await runTest() }
     }
@@ -356,7 +356,7 @@ struct SetupWizardView: View {
                     withAnimation { step += 1 }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .disabled(step == 1 && !settings.connection.isValid)
         }
         .padding()

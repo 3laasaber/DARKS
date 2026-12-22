@@ -216,7 +216,7 @@ struct PrintingView: View {
                         .minimumScaleFactor(0.6)
                 }
                 if let finish = snapshot.estimatedFinishDate {
-                    Label(finish.formatted(date: .omitted, time: .shortened), systemImage: "flag.checkered")
+                    Label(Format.time(finish), systemImage: "flag.checkered")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.emberWarm)
                 }
@@ -266,7 +266,7 @@ struct PrintingView: View {
                 Button(L.t("vision.acknowledge")) {
                     Task { await media.acknowledge(event) }
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
 
                 Button(L.t("vision.first_layer")) {

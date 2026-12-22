@@ -68,7 +68,7 @@ struct PrintChecklistView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.large)
                 .disabled(!allChecked)
                 .padding()

@@ -169,7 +169,7 @@ struct HomeView: View {
             // round trip - once when the screen appears, not on every poll.
             await calibration.loadStatus()
         }
-        .sheet(isPresented: $showingPreheatSheet) {
+        .appSheet(isPresented: $showingPreheatSheet) {
             PreheatSheet()
                 .presentationDetents([.medium, .large])
         }
@@ -423,7 +423,7 @@ struct PrintProgressCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let finish = snapshot.estimatedFinishDate {
-                        InfoRow(titleKey: "print.eta", value: finish.formatted(date: .omitted, time: .shortened))
+                        InfoRow(titleKey: "print.eta", value: Format.time(finish))
                     }
                     InfoRow(titleKey: "print.filament_used", value: Format.meters(snapshot.filamentUsedMM / 1000))
                 }

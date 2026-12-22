@@ -61,7 +61,7 @@ struct OneTapPrintView: View {
             await slicing.loadProfiles()
             await refreshFilamentCheck()
         }
-        .sheet(isPresented: $showingChecklist) {
+        .appSheet(isPresented: $showingChecklist) {
             PrintChecklistView {
                 Task { await startSlicing(andPrint: true) }
             }
@@ -196,7 +196,7 @@ struct OneTapPrintView: View {
             } label: {
                 HStack(spacing: 10) {
                     if isStarting || slicing.isSlicing {
-                        ProgressView().controlSize(.small).tint(.white)
+                        ProgressView().controlSize(.small).tint(Theme.onAccent)
                     } else {
                         Image(systemName: "printer.fill")
                     }
@@ -206,7 +206,7 @@ struct OneTapPrintView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
             }
             .buttonStyle(.plain)
             .disabled(isStarting || slicing.isSlicing)
@@ -260,7 +260,7 @@ struct OneTapPrintView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(selected ? Theme.accent : Theme.pageFill, in: Capsule())
-                .foregroundStyle(selected ? .white : .primary)
+                .foregroundStyle(selected ? Theme.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
     }

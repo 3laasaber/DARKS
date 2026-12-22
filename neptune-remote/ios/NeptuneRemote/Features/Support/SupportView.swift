@@ -36,7 +36,7 @@ struct SupportView: View {
                         if !support.failedChecks.isEmpty {
                             Text("\(support.failedChecks.count)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(Theme.paused, in: Capsule())
@@ -171,7 +171,7 @@ struct TroubleshootingFlowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 12) {
                             Button(L.t("troubleshooting.yes")) { answer(yes: true, step: step) }
-                                .buttonStyle(.borderedProminent)
+                                .prominentButton()
                             Button(L.t("troubleshooting.no")) { answer(yes: false, step: step) }
                                 .buttonStyle(.bordered)
                         }
@@ -186,7 +186,7 @@ struct TroubleshootingFlowView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                     }
                     .buttonStyle(.plain)
                 }
@@ -249,7 +249,7 @@ struct ErrorTranslatorView: View {
                         Button(L.t("error_translator.translate")) {
                             Task { await translate(input) }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
 
                         if hasPrinterError {

@@ -101,7 +101,7 @@ struct PrinterFeedback: ViewModifier {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: printer.emergencyStopStatus)
-            .sheet(isPresented: $showsDiagnostics) {
+            .appSheet(isPresented: $showsDiagnostics) {
                 NavigationStack {
                     NetworkDiagnosticsView()
                         .toolbar {

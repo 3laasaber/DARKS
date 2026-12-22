@@ -94,7 +94,7 @@ struct LibraryBackupView: View {
             }
             Button(L.t("common.cancel"), role: .cancel) { deleting = nil }
         }
-        .sheet(isPresented: $isExporting) {
+        .appSheet(isPresented: $isExporting) {
             if let exportURL { ShareSheet(items: [exportURL]) }
         }
     }
@@ -132,7 +132,7 @@ struct LibraryBackupView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
             .disabled(isCreating || isRestoring)
 
@@ -187,7 +187,7 @@ struct LibraryBackupView: View {
                             Label(L.t("backup.save_elsewhere"), systemImage: "square.and.arrow.up")
                                 .font(.caption)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .controlSize(.small)
 
                         Button {

@@ -174,7 +174,7 @@ struct IdeaFinderView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(selected ? Theme.accent : Theme.pageFill, in: Capsule())
-            .foregroundStyle(selected ? .white : .primary)
+            .foregroundStyle(selected ? Theme.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
     }

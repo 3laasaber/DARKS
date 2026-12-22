@@ -115,7 +115,7 @@ struct LibraryCard: View {
                     Button(action: onFavourite) {
                         Image(systemName: item.favourite ? "star.fill" : "star")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(item.favourite ? Theme.paused : .white)
+                            .foregroundStyle(item.favourite ? Theme.emberWarm : .white)
                             .padding(7)
                             .background(.black.opacity(0.35), in: Circle())
                     }
@@ -146,7 +146,7 @@ struct LibraryCard: View {
                     Label(Format.duration(seconds), systemImage: "clock")
                 }
                 if let grams = item.estimatedFilamentGrams {
-                    Label("\(Int(grams.rounded())) g", systemImage: "scalemass")
+                    Label("\(Int(grams.rounded())) \(Format.unit("g"))", systemImage: "scalemass")
                 }
             }
             .font(.caption2)

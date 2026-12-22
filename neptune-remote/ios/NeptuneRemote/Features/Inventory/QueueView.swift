@@ -115,7 +115,7 @@ struct QueueView: View {
             } label: {
                 HStack(spacing: 8) {
                     if inventory.isBusy {
-                        ProgressView().controlSize(.small).tint(.white)
+                        ProgressView().controlSize(.small).tint(Theme.onAccent)
                     } else {
                         Image(systemName: "play.fill")
                     }
@@ -128,7 +128,7 @@ struct QueueView: View {
                     inventory.canStartNext ? Theme.accent : Theme.idle.opacity(0.25),
                     in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
                 )
-                .foregroundStyle(inventory.canStartNext ? .white : .secondary)
+                .foregroundStyle(inventory.canStartNext ? Theme.onAccent : Color.secondary)
             }
             .buttonStyle(.plain)
             .disabled(!inventory.canStartNext || inventory.isBusy)

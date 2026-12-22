@@ -142,7 +142,7 @@ struct ProjectView: View {
                 Label(L.t("project.slice_all"), systemImage: "square.stack.3d.down.right")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.large)
 
             NavigationLink {

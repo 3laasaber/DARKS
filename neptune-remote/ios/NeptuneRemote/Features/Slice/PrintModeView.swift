@@ -92,7 +92,7 @@ struct PrintModeView: View {
 
                 HStack(spacing: 14) {
                     stat("mode.layer", Format.millimetres(mode.layerHeight, decimals: 2))
-                    stat("mode.speed", "\(Int(mode.printSpeed)) mm/s")
+                    stat("mode.speed", "\(Int(mode.printSpeed)) \(Format.unit("mm/s"))")
                     stat("mode.walls", "\(mode.perimeters)")
                     stat("mode.infill", "\(mode.infillPercent)%")
                 }

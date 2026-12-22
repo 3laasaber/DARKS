@@ -174,7 +174,7 @@ struct WorkflowView: View {
             } label: {
                 HStack(spacing: 8) {
                     if doctor.isAdvancing {
-                        ProgressView().controlSize(.small).tint(.white)
+                        ProgressView().controlSize(.small).tint(Theme.onAccent)
                     } else {
                         Image(systemName: "play.fill")
                     }
@@ -184,7 +184,7 @@ struct WorkflowView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
             }
             .buttonStyle(.plain)
             .disabled(doctor.isAdvancing)
@@ -211,7 +211,7 @@ struct WorkflowView: View {
                     dismiss()
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
         }
         .frame(maxWidth: .infinity)
         .card(tint: run.color)
@@ -223,7 +223,7 @@ struct WorkflowView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
             .background(tint, in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
     }
 
     private func secondaryLabel(_ text: String, icon: String) -> some View {
