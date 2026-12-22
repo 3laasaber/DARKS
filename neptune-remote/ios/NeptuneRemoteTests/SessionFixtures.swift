@@ -1068,6 +1068,154 @@ enum SessionFixtures {
     }
     """#
 
+    static let readiness = #"""
+    {
+     "bounds": {
+      "max_x": 330.0,
+      "max_y": 330.0,
+      "max_z": 400.0,
+      "min_x": -6.0,
+      "min_y": -14.0,
+      "min_z": -2.0
+     },
+     "checks": [
+      {
+       "id": "moonraker",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "klipper",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "not_printing",
+       "state": "ok",
+       "values": {
+        "state": "standby"
+       }
+      },
+      {
+       "id": "no_other_tool",
+       "state": "ok",
+       "values": {
+        "tool": ""
+       }
+      },
+      {
+       "id": "probe_configured",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "probe_open",
+       "state": "ok",
+       "values": {
+        "reading": "open"
+       }
+      },
+      {
+       "id": "section",
+       "state": "ok",
+       "values": {
+        "section": "screws_tilt_adjust"
+       }
+      },
+      {
+       "id": "safe_home",
+       "state": "ok",
+       "values": {}
+      },
+      {
+       "id": "unsaved",
+       "state": "warn",
+       "values": {
+        "sections": [
+         "bed_mesh default"
+        ]
+       }
+      }
+     ],
+     "kind": "screws",
+     "probe": {
+      "section": "probe",
+      "x_offset": -28.0,
+      "y_offset": 20.0,
+      "z_offset": 2.15
+     },
+     "ready": true,
+     "screws": [
+      {
+       "bed_x": 30.0,
+       "bed_y": 30.0,
+       "id": "screw1",
+       "index": 1,
+       "name": "front left",
+       "named": true,
+       "x": 58.0,
+       "y": 10.0
+      },
+      {
+       "bed_x": 270.0,
+       "bed_y": 30.0,
+       "id": "screw2",
+       "index": 2,
+       "name": "front right",
+       "named": true,
+       "x": 298.0,
+       "y": 10.0
+      },
+      {
+       "bed_x": 30.0,
+       "bed_y": 160.0,
+       "id": "screw3",
+       "index": 3,
+       "name": "center left",
+       "named": true,
+       "x": 58.0,
+       "y": 140.0
+      },
+      {
+       "bed_x": 270.0,
+       "bed_y": 160.0,
+       "id": "screw4",
+       "index": 4,
+       "name": "center right",
+       "named": true,
+       "x": 298.0,
+       "y": 140.0
+      },
+      {
+       "bed_x": 30.0,
+       "bed_y": 290.0,
+       "id": "screw5",
+       "index": 5,
+       "name": "rear left",
+       "named": true,
+       "x": 58.0,
+       "y": 270.0
+      },
+      {
+       "bed_x": 270.0,
+       "bed_y": 290.0,
+       "id": "screw6",
+       "index": 6,
+       "name": "rear right",
+       "named": true,
+       "x": 298.0,
+       "y": 270.0
+      }
+     ],
+     "thread": {
+      "clockwise_raises_bed": true,
+      "name": "CW-M4",
+      "pitch_mm": 0.7,
+      "size": "M4"
+     }
+    }
+    """#
+
     static let pidReview = #"""
     {
      "abort_requested": false,
@@ -1236,145 +1384,6 @@ enum SessionFixtures {
       "z_offset": 2.15
      },
      "ready": true
-    }
-    """#
-
-    static let readiness = #"""
-    {
-     "bounds": {
-      "max_x": 330.0,
-      "max_y": 330.0,
-      "max_z": 400.0,
-      "min_x": -6.0,
-      "min_y": -14.0,
-      "min_z": -2.0
-     },
-     "checks": [
-      {
-       "id": "moonraker",
-       "state": "ok",
-       "values": {}
-      },
-      {
-       "id": "klipper",
-       "state": "ok",
-       "values": {}
-      },
-      {
-       "id": "not_printing",
-       "state": "ok",
-       "values": {
-        "state": "standby"
-       }
-      },
-      {
-       "id": "no_other_tool",
-       "state": "ok",
-       "values": {
-        "tool": ""
-       }
-      },
-      {
-       "id": "probe_configured",
-       "state": "ok",
-       "values": {}
-      },
-      {
-       "id": "probe_open",
-       "state": "ok",
-       "values": {
-        "reading": "open"
-       }
-      },
-      {
-       "id": "section",
-       "state": "ok",
-       "values": {
-        "section": "screws_tilt_adjust"
-       }
-      },
-      {
-       "id": "safe_home",
-       "state": "ok",
-       "values": {}
-      }
-     ],
-     "kind": "screws",
-     "probe": {
-      "section": "probe",
-      "x_offset": -28.0,
-      "y_offset": 20.0,
-      "z_offset": 2.15
-     },
-     "ready": true,
-     "screws": [
-      {
-       "bed_x": 30.0,
-       "bed_y": 30.0,
-       "id": "screw1",
-       "index": 1,
-       "name": "front left",
-       "named": true,
-       "x": 58.0,
-       "y": 10.0
-      },
-      {
-       "bed_x": 270.0,
-       "bed_y": 30.0,
-       "id": "screw2",
-       "index": 2,
-       "name": "front right",
-       "named": true,
-       "x": 298.0,
-       "y": 10.0
-      },
-      {
-       "bed_x": 30.0,
-       "bed_y": 160.0,
-       "id": "screw3",
-       "index": 3,
-       "name": "center left",
-       "named": true,
-       "x": 58.0,
-       "y": 140.0
-      },
-      {
-       "bed_x": 270.0,
-       "bed_y": 160.0,
-       "id": "screw4",
-       "index": 4,
-       "name": "center right",
-       "named": true,
-       "x": 298.0,
-       "y": 140.0
-      },
-      {
-       "bed_x": 30.0,
-       "bed_y": 290.0,
-       "id": "screw5",
-       "index": 5,
-       "name": "rear left",
-       "named": true,
-       "x": 58.0,
-       "y": 270.0
-      },
-      {
-       "bed_x": 270.0,
-       "bed_y": 290.0,
-       "id": "screw6",
-       "index": 6,
-       "name": "rear right",
-       "named": true,
-       "x": 298.0,
-       "y": 270.0
-      }
-     ],
-     "thread": {
-      "clockwise_raises_bed": true,
-      "name": "CW-M4",
-      "pitch_mm": 0.7,
-      "size": "M4"
-     }
     }
     """#
 }

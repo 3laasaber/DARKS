@@ -94,6 +94,8 @@ async def record() -> dict[str, Any]:
     await bench.engine.start("mesh")
     await bench.do("measure")
     keep("meshMeasured", bench.engine.session.as_dict())
+    # With the mesh above still unsaved, so one check warns.
+    keep("readiness", await bench.engine.readiness("screws"))
 
     bench = Bench()
     await bench.engine.start("pid")
@@ -102,8 +104,6 @@ async def record() -> dict[str, Any]:
     keep("pidReview", bench.engine.session.as_dict())
     keep("pidReadiness", await Bench().engine.readiness("pid"))
 
-    bench = Bench()
-    keep("readiness", await bench.engine.readiness("screws"))
     return shots
 
 

@@ -164,11 +164,10 @@ final class CalibrationSessionTests: XCTestCase {
         XCTAssertNil(session.data.tuning, "nothing is being tested any more")
         let tuned = try XCTUnwrap(session.data.tuned)
         XCTAssertEqual(tuned.map(\.id), ["extruder", "heater_bed"])
-        for row in tuned {
-            let old = try XCTUnwrap(row.old)
-            XCTAssertNotEqual(old, row.new)
-            XCTAssertGreaterThan(row.new.kp, 0)
-        }
+        XCTAssertNotEqual(try XCTUnwrap(tuned.first?.old), tuned.first?.new)
+        // This bed was only switched on and off, so it has no old numbers.
+        XCTAssertNil(try XCTUnwrap(tuned.last).old)
+        XCTAssertTrue(tuned.allSatisfy { $0.new.kp > 0 })
         for heater in try XCTUnwrap(session.data.heaters) {
             XCTAssertTrue((heater.minTarget...heater.maxTarget).contains(heater.target))
         }
