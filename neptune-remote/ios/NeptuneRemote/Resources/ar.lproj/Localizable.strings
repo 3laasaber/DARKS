@@ -1647,7 +1647,6 @@
 "backup.restore.merge" = "دمج — رجّع الناقص بس";
 "backup.restore.replace" = "استبدال — رجّع قاعدة البيانات كمان";
 "backup.restored" = "الاسترجاع خلص";
-"backup.restart_needed" = "قاعدة البيانات اترجّعت. أعد تشغيل خدمة نبتون على الباي عشان التغيير يبان.";
 "backup.delete.confirm" = "تمسح النسخة دي؟";
 
 
@@ -2359,6 +2358,29 @@
 "restart.confirm.moonraker" = "التطبيق هيفصل شوية وبعدين يرجع يتصل لوحده.";
 "macros.demo.start" = "مثال تجريبي: هومنج، وبعدين تحميل خريطة السرير.";
 "macros.demo.end" = "مثال تجريبي: إطفاء السخانات والموتورات.";
+"backup.daily" = "نسخة يومية تلقائية";
+"backup.daily.explain" = "كل يوم بتتاخد نسخة من الطلبات والحسابات والمخزون وأسماء المكتبة و printer.cfg. ملفات الموديلات مش فيها، فاعمل لها نسخة كاملة من تحت كل فترة.";
+"backup.daily.pi" = "على الراسبيري";
+"backup.daily.now" = "انسخ دلوقتي";
+"backup.phone" = "على الموبايل";
+"backup.phone.explain" = "لما تفتح التطبيق بينزّل آخر نسخة لوحده، عشان لو كارت الراسبيري تلف. هتلاقيها في تطبيق الملفات، وفيها بيانات عملائك.";
+"backup.phone.send" = "رجّعها للراسبيري";
+"backup.phone.actions" = "خيارات النسخة";
+"backup.phone.delete.confirm" = "تمسح النسخة دي من الموبايل؟";
+"backup.phone.incomplete" = "النسخة ماوصلتش كاملة، فماتحفظتش.";
+"backup.last" = "آخر نسخة: %@";
+"backup.never" = "لسه مفيش نسخة";
+"backup.mirror.ok" = "اتنسخت على القرص التاني كمان.";
+"backup.error.failed" = "النسخة اليومية فشلت، وهتتجرب تاني بعد ساعة.";
+"backup.error.mirror_missing" = "القرص التاني مش متوصل.";
+"backup.error.mirror_same_disk" = "مجلد القرص التاني على نفس الكارت. اتأكد إن الفلاشة متركبة.";
+"backup.error.mirror_failed" = "النسخ للقرص التاني فشل.";
+"backup.kind.data" = "بيانات بس";
+"backup.kind.full" = "كاملة";
+"backup.kind.phone" = "جاية من الموبايل";
+"backup.restart_needed" = "البيانات اترجّعت. لو شاشة لسه بتعرض القديم، أعد تشغيل خدمة نبتون على الراسبيري.";
+"notification.backup_failed.title" = "النسخة الاحتياطية اليومية فشلت";
+"common.share" = "مشاركة";
 "srv.not_checked" = "ماتفحصش";
 "srv.unreachable" = "مش بيرد";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "اتأكد إن الراسبيري باي شغال ومونريكر شغال.";

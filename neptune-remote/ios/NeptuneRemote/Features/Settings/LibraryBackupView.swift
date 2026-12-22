@@ -38,6 +38,7 @@ struct LibraryBackupView: View {
                     )
                 }
 
+                DailyBackupCard { await load() }
                 explainer
                 createCard
 
@@ -169,7 +170,7 @@ struct LibraryBackupView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Format.date(backup.createdAt))
                                 .font(.subheadline.weight(.medium))
-                            Text(Format.fileSize(backup.size))
+                            Text("\(L.t(backup.kindKey)) · \(Format.fileSize(backup.size))")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()

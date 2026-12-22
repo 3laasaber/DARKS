@@ -7,6 +7,7 @@ plain ``CREATE TABLE IF NOT EXISTS`` statements so upgrades never lose data.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -288,6 +289,30 @@ class Database:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def replace_contents(self, source: Path) -> None:
+        """Become a copy of the database at ``source``, without closing.
+
+        Tables and columns this version has and an older copy lacks are put
+        back, so restoring last month's data does not break this month's app.
+        """
+        with self._lock:
+            self._conn.commit()
+            expected = [
+                (row["name"], row["sql"])
+                for row in self._conn.execute(
+                    "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+                    "AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table' DESC"
+                )
+            ]
+            with contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as origin:
+                origin.backup(self._conn)
+            present = {row["name"] for row in self._conn.execute("SELECT name FROM sqlite_master")}
+            self._migrate()
+            for name, sql in expected:
+                if name not in present:
+                    self._conn.execute(sql)
+            self._conn.commit()
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
         with self._lock:

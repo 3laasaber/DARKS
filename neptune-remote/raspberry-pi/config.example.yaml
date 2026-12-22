@@ -115,6 +115,9 @@ storage:
     - "~/printer_data/config/printer.cfg"
     - "~/printer_data/config/moonraker.conf"
   max_backups: 10
+  # A folder on another disk (a USB stick) that also gets the daily backup.
+  # The phone keeps a copy either way.
+  backup_mirror: ""
 
 # ---------------------------------------------------------------------------
 # Library

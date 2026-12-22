@@ -76,6 +76,7 @@ extension View {
             .environmentObject(environment.calibration)
             .environmentObject(environment.leveling)
             .environmentObject(environment.placement)
+            .environmentObject(environment.phoneBackups)
             .environmentObject(environment.notifications)
             .environmentObject(environment.errors)
     }

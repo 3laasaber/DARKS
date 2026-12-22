@@ -123,6 +123,34 @@ extension BackendClient {
         try await raw(path: "library/backups/\(filename)/download", timeout: 900)
     }
 
+    func dailyBackup() async throws -> DailyBackupStatus {
+        try await decode(DailyBackupStatus.self, path: "backups/daily", timeout: 20)
+    }
+
+    func setDailyBackup(enabled: Bool) async throws -> DailyBackupStatus {
+        try await decode(
+            DailyBackupStatus.self, path: "backups/daily", method: "PUT",
+            body: try await http.encodeBody(["enabled": enabled]), timeout: 20
+        )
+    }
+
+    func runDailyBackup() async throws -> DailyBackupStatus {
+        try await decode(DailyBackupStatus.self, path: "backups/daily/run", method: "POST", timeout: 180)
+    }
+
+    func uploadLibraryBackup(filename: String, data: Data) async throws -> LibraryBackupInfo {
+        guard let base = try baseURL() else { throw APIError.notConfigured }
+        let (reply, _) = try await http.upload(
+            url: base.appendingPathComponent("api/library/backups/upload"),
+            fieldName: "file", filename: filename, fileData: data, headers: authHeaders()
+        )
+        do {
+            return try JSONDecoder().decode(LibraryBackupInfo.self, from: reply)
+        } catch {
+            throw APIError.decoding(error.localizedDescription)
+        }
+    }
+
     // MARK: - Plate arrangement
 
     /// Work out where a set of models goes on this printer's bed.

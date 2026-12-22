@@ -311,18 +311,18 @@ async def create_backup(
     """
     import time as _time
 
-    from ..library.backup import BackupError, create_archive, prune
+    from ..library.backup import FULL_PREFIX, BackupError, create_archive, prune
     from ..version import VERSION
 
     stamp = _time.strftime("%Y%m%d-%H%M%S")
     folder = Path(state.layout.backups)
-    target = folder / f"neptune-library-{stamp}.tar.gz"
+    target = folder / f"{FULL_PREFIX}{stamp}.tar.gz"
     # Two backups inside the same second would otherwise land on the same name
     # and the first would be silently destroyed by the second - which is a
     # backup feature deleting a backup.
     counter = 2
     while target.exists():
-        target = folder / f"neptune-library-{stamp}-{counter}.tar.gz"
+        target = folder / f"{FULL_PREFIX}{stamp}-{counter}.tar.gz"
         counter += 1
 
     try:
@@ -342,7 +342,7 @@ async def create_backup(
         raise HTTPException(status_code=500, detail=f"مش قادر أعمل النسخة: {error}") from error
 
     # A backup nobody prunes fills the card it exists to protect.
-    pruned = await asyncio.to_thread(prune, state.layout.backups, keep=keep)
+    pruned = await asyncio.to_thread(prune, state.layout.backups, keep=keep, prefix=FULL_PREFIX)
 
     return BackupResult(
         ok=True,
@@ -359,6 +359,38 @@ async def download_backup(filename: str, state: AppState = Depends(get_state)) -
     if not path.is_file():
         raise HTTPException(status_code=404, detail="النسخة دي مش موجودة.")
     return FileResponse(path, filename=path.name, media_type="application/gzip")
+
+
+@router.post("/library/backups/upload", response_model=BackupInfo)
+async def upload_backup(
+    file: UploadFile = File(...), state: AppState = Depends(get_state)
+) -> BackupInfo:
+    """Take back a copy that was kept on a phone, for a Pi with a new card.
+
+    Only stores it. Restoring it is its own request, with its own question.
+    """
+    import time as _time
+
+    from ..library.backup import MAX_ARCHIVE_BYTES, BackupError, check_archive
+
+    folder = Path(state.layout.backups)
+    target = folder / f"neptune-phone-{_time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    partial = target.with_suffix(".partial")
+    size = 0
+    try:
+        with partial.open("wb") as handle:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_ARCHIVE_BYTES:
+                    raise BackupError("الملف ده أكبر من اللازم عشان يكون نسخة احتياطية للمكتبة.")
+                handle.write(chunk)
+        await asyncio.to_thread(check_archive, partial)
+        partial.replace(target)
+    except BackupError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        partial.unlink(missing_ok=True)
+    return BackupInfo(filename=target.name, size=size, created_at=target.stat().st_mtime)
 
 
 @router.post("/library/backups/restore", response_model=RestoreResult)
@@ -385,6 +417,7 @@ async def restore_backup(
                 models=Path(state.layout.models),
                 thumbnails=Path(state.layout.thumbnails),
                 keep_existing=request.keep_existing,
+                live=state.db,
             )
         )
     except BackupError as error:

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import system_info
+from .backup.daily import DailyBackup
 from .backup.service import BackupService
 from .camera.ptz import PTZController
 from .camera.service import CameraService
@@ -99,6 +100,8 @@ PROBE_READING_MAX_AGE = 60.0
 #: in the app, and one they will want to switch off from the app in a hurry.
 STATE_KEY_QUEUE_AUTO = "queue.auto_continue"
 
+BACKUP_CHECK_SECONDS = 300.0
+
 
 class AppState:
     def __init__(self, config: AppConfig) -> None:
@@ -153,6 +156,8 @@ class AppState:
             product=self.products.get,
         )
         self.backups = BackupService(config, self.layout)
+        self.daily_backup = DailyBackup(config, self.layout, self.db)
+        self._daily_backup_lock = asyncio.Lock()
 
         # ---- safety, diagnosis and calibration ----------------------------
         # Every printer command in this project goes through `self.safety`.
@@ -283,6 +288,7 @@ class AppState:
             asyncio.create_task(self._printer_loop(), name="printer-loop"),
             asyncio.create_task(self._power_loop(), name="power-loop"),
             asyncio.create_task(self._system_loop(), name="system-loop"),
+            asyncio.create_task(self._backup_loop(), name="backup-loop"),
         ]
         if self.heartbeat.enabled:
             self._tasks.append(asyncio.create_task(self.heartbeat.run(), name="heartbeat"))
@@ -1507,6 +1513,35 @@ class AppState:
                 log.exception("System poll failed")
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._stopping.wait(), timeout=20.0)
+
+    # ---------------------------------------------------------- daily backup
+    async def run_daily_backup(self) -> bool:
+        async with self._daily_backup_lock:
+            return await asyncio.to_thread(self.daily_backup.run)
+
+    async def _backup_loop(self) -> None:
+        """Checked often and done once a day, so a Pi that is switched off at
+        night still makes its copy whenever it is next on."""
+        while not self._stopping.is_set():
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stopping.wait(), timeout=BACKUP_CHECK_SECONDS)
+                return
+            try:
+                await self.check_daily_backup()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Daily backup check failed")
+
+    async def check_daily_backup(self) -> None:
+        status = self.daily_backup.status
+        if not self.daily_backup.is_due():
+            return
+        already_failing = bool(status.error_key)
+        if not await self.run_daily_backup() and not already_failing:
+            await self._emit_event(
+                "backup_failed", "Daily backup failed", status.error_detail
+            )
 
     # ------------------------------------------------------------- media IO
     async def _broadcast_recording(self, status: Dict[str, Any]) -> None:

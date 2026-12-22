@@ -21,6 +21,7 @@ final class AppEnvironment: ObservableObject {
     let calibration: CalibrationStore
     let leveling: BedCalibrationStore
     let placement: PlacementStore
+    let phoneBackups: PhoneBackupStore
     let liveActivity: LiveActivityController
     /// Every store's failures, in one stream, so the root can show them.
     let errors = ErrorSink()
@@ -54,6 +55,7 @@ final class AppEnvironment: ObservableObject {
         calibration = CalibrationStore(settings: settings, printer: printer)
         leveling = BedCalibrationStore(settings: settings, printer: printer)
         placement = PlacementStore(settings: settings, printer: printer)
+        phoneBackups = PhoneBackupStore(settings: settings, printer: printer)
         liveActivity = LiveActivityController()
 
         #if DEBUG
@@ -205,6 +207,7 @@ final class AppEnvironment: ObservableObject {
         // outage card has to be able to appear on Home, and "was I even
         // reachable while I was out" is not a question you go looking for.
         Task { await alerts.load() }
+        Task { await phoneBackups.sync() }
     }
 
     /// Pulls the library / media / inventory state the summary frame does not
@@ -234,6 +237,7 @@ final class AppEnvironment: ObservableObject {
                 await alerts.refreshOutage()
                 // A paper test survives a locked phone; show where it is.
                 await leveling.refresh()
+                await phoneBackups.sync()
             }
         case .background:
             // Keep the widget snapshot fresh, then let the sockets idle out.

@@ -7,9 +7,9 @@ redacts secrets from its own configuration before adding it.
 
 from __future__ import annotations
 
-import io
 import logging
 import re
+import tempfile
 import time
 import zipfile
 from dataclasses import dataclass
@@ -19,15 +19,23 @@ from typing import Any, Dict, List, Optional
 import yaml
 
 from ..config import AppConfig
+from ..library.backup import _copy_database
 from ..paths import StorageLayout, expand
 
 log = logging.getLogger("neptune.backup")
 
-# Keys whose values are removed before the config is written into a backup.
-SECRET_KEYS = {
-    "access_secret", "access_id", "device_id", "api_token", "api_key",
-    "password", "token", "secret",
-}
+# Settings whose values never leave the Pi. A new one ending like a credential
+# is caught without anybody remembering to add it here.
+SECRET_KEY = re.compile(
+    r"(secret|token|password|api_?key|_key|access_id|device_id|chat_id|topic|username)$", re.I
+)
+#: Under these, the address itself is the credential.
+SECRET_URL_PARENTS = {"heartbeat", "webhook", "generic_webhook"}
+_URL_WITH_LOGIN = re.compile(r"://[^/\s]*@|[?&](pass|pwd|password|user|token|key)[^=]*=", re.I)
+# The same for moonraker.conf, where [notifier] keeps its token in `url`.
+_SECRET_LINE = re.compile(
+    r"^(\s*(?:url|\w*(?:secret|token|password|api_?key))\s*[:=][ \t]*)\S.*$", re.I | re.M
+)
 
 REDACTED = "***REDACTED***"
 
@@ -50,15 +58,30 @@ class BackupInfo:
         }
 
 
-def redact(value: Any) -> Any:
+def _is_secret(key: str, value: Any, parent: str) -> bool:
+    if not value or not isinstance(value, (str, dict)):
+        return False
+    if isinstance(value, dict):
+        return key.lower() == "headers"
+    if SECRET_KEY.search(key) or _URL_WITH_LOGIN.search(value):
+        return True
+    return key.lower().endswith("url") and parent.lower() in SECRET_URL_PARENTS
+
+
+def redact(value: Any, parent: str = "") -> Any:
     if isinstance(value, dict):
         return {
-            key: (REDACTED if key.lower() in SECRET_KEYS and value.get(key) else redact(item))
+            key: (REDACTED if _is_secret(str(key), item, parent) else redact(item, str(key)))
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [redact(item) for item in value]
+        return [redact(item, parent) for item in value]
     return value
+
+
+def redact_text(text: str) -> str:
+    """The same for a Klipper-style config file."""
+    return _SECRET_LINE.sub(lambda match: match.group(1) + REDACTED, text)
 
 
 class BackupService:
@@ -79,13 +102,13 @@ class BackupService:
                 candidate = expand(source)
                 if candidate.is_file():
                     arcname = f"printer_config/{candidate.name}"
-                    archive.write(candidate, arcname)
+                    self._write_config(archive, candidate, arcname)
                     contents.append(arcname)
                 elif candidate.is_dir():
                     for child in sorted(candidate.rglob("*")):
                         if child.is_file() and child.suffix in {".cfg", ".conf"}:
                             arcname = f"printer_config/{child.relative_to(candidate.parent)}"
-                            archive.write(child, arcname)
+                            self._write_config(archive, child, arcname)
                             contents.append(arcname)
 
             # 2. Neptune Remote configuration, with secrets stripped.
@@ -109,7 +132,12 @@ class BackupService:
             # 4. The application database (library, filament, products ...).
             database = self.layout.database / "neptune.db"
             if database.is_file():
-                archive.write(database, "neptune_remote/neptune.db")
+                # Through SQLite: the file alone misses whatever is still in
+                # the write-ahead log, which is the newest work.
+                with tempfile.TemporaryDirectory(prefix="neptune-backup-") as folder:
+                    staged = Path(folder) / "neptune.db"
+                    _copy_database(database, staged)
+                    archive.write(staged, "neptune_remote/neptune.db")
                 contents.append("neptune_remote/neptune.db")
 
             archive.writestr(
@@ -132,6 +160,11 @@ class BackupService:
             created_at=stat.st_mtime,
             contents=contents,
         )
+
+    @staticmethod
+    def _write_config(archive: zipfile.ZipFile, source: Path, arcname: str) -> None:
+        text = source.read_text(encoding="utf-8", errors="replace")
+        archive.writestr(arcname, redact_text(text))
 
     # ----------------------------------------------------------------- list
     def list(self) -> List[BackupInfo]:

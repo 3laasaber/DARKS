@@ -268,6 +268,12 @@ TEMPLATES: Dict[str, Template] = {
         tags=("warning",),
     ),
     # ---- housekeeping ------------------------------------------------------
+    "backup_failed": Template(
+        ar="النسخة الاحتياطية اليومية فشلت",
+        en="Daily backup failed",
+        priority=Priority.HIGH,
+        tags=("floppy_disk",),
+    ),
     "target_reached": Template(
         ar="الحرارة وصلت للمطلوب",
         en="Target temperature reached",

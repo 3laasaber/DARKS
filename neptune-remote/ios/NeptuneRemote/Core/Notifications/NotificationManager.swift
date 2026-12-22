@@ -58,6 +58,7 @@ final class NotificationManager: NSObject, ObservableObject {
         case printInterrupted = "print_interrupted"
         case safetyBlocked = "safety_blocked"
         case anomaly = "anomaly"
+        case backupFailed = "backup_failed"
 
         var titleKey: String { "notification.\(rawValue).title" }
 

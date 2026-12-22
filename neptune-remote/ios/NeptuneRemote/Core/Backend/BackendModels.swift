@@ -135,6 +135,13 @@ struct LibraryBackupInfo: Codable, Equatable, Identifiable {
 
     var id: String { filename }
 
+    /// The Pi names a file by what made it.
+    var kindKey: String {
+        if filename.hasPrefix("neptune-data-") { return "backup.kind.data" }
+        if filename.hasPrefix("neptune-phone-") { return "backup.kind.phone" }
+        return "backup.kind.full"
+    }
+
     enum CodingKeys: String, CodingKey {
         case filename, size
         case createdAt = "created_at"

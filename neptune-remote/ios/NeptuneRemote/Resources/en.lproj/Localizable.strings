@@ -1648,7 +1648,6 @@
 "backup.restore.merge" = "Merge - restore what is missing";
 "backup.restore.replace" = "Replace - restore the database too";
 "backup.restored" = "Restore finished";
-"backup.restart_needed" = "The database was restored. Restart the Neptune service on the Pi for it to take effect.";
 "backup.delete.confirm" = "Delete this backup?";
 
 
@@ -2360,6 +2359,29 @@
 "restart.confirm.moonraker" = "The app will disconnect for a moment, then reconnect by itself.";
 "macros.demo.start" = "Demo example: home, then load the bed mesh.";
 "macros.demo.end" = "Demo example: heaters and motors off.";
+"backup.daily" = "Automatic daily copy";
+"backup.daily.explain" = "Every day the orders, accounts, stock, library names and printer.cfg are copied. Model files are not in it, so make a full archive below now and then.";
+"backup.daily.pi" = "On the Pi";
+"backup.daily.now" = "Copy now";
+"backup.phone" = "On this phone";
+"backup.phone.explain" = "Opening the app fetches the newest copy, in case the Pi's card fails. It is in the Files app, and it holds your customers' details.";
+"backup.phone.send" = "Send back to the Pi";
+"backup.phone.actions" = "Copy options";
+"backup.phone.delete.confirm" = "Delete this copy from the phone?";
+"backup.phone.incomplete" = "The copy did not arrive complete, so it was not saved.";
+"backup.last" = "Last copy: %@";
+"backup.never" = "No copy yet";
+"backup.mirror.ok" = "Also copied to the second disk.";
+"backup.error.failed" = "The daily copy failed and will be tried again in an hour.";
+"backup.error.mirror_missing" = "The second disk is not connected.";
+"backup.error.mirror_same_disk" = "The second-disk folder is on the same card. Check that the USB stick is mounted.";
+"backup.error.mirror_failed" = "Copying to the second disk failed.";
+"backup.kind.data" = "Data only";
+"backup.kind.full" = "Full";
+"backup.kind.phone" = "From the phone";
+"backup.restart_needed" = "The data is back. If a screen still shows the old data, restart the Neptune service on the Pi.";
+"notification.backup_failed.title" = "Daily backup failed";
+"common.share" = "Share";
 "srv.not_checked" = "Not checked";
 "srv.unreachable" = "Unreachable";
 "srv.check_the_raspberry_pi_is_on_and_moonraker_is_running" = "Check the Raspberry Pi is on and Moonraker is running.";

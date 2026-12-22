@@ -26,6 +26,8 @@ nobody will actually take a copy of - which makes the backup worse, not better.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import logging
 import shutil
@@ -35,7 +37,10 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
+
+if TYPE_CHECKING:
+    from ..db import Database
 
 log = logging.getLogger("neptune.library.backup")
 
@@ -44,6 +49,9 @@ ARCHIVE_VERSION = 1
 
 MANIFEST_NAME = "neptune-backup.json"
 DATABASE_NAME = "library.db"
+#: Names tell the two kinds apart, so making many of one never deletes the other.
+FULL_PREFIX = "neptune-library-"
+DAILY_PREFIX = "neptune-data-"
 MODELS_DIR = "models"
 THUMBNAILS_DIR = "thumbnails"
 
@@ -140,9 +148,10 @@ def create_archive(
     destination: Path,
     *,
     database: Path,
-    models: Path,
-    thumbnails: Path,
+    models: Optional[Path],
+    thumbnails: Optional[Path],
     app_version: str = "",
+    extras: Optional[Dict[str, bytes]] = None,
 ) -> BackupManifest:
     """Write a `.tar.gz` holding the database, the models and the thumbnails.
 
@@ -151,7 +160,14 @@ def create_archive(
 
     Written to a temporary name and moved into place, so an interrupted backup
     cannot leave a truncated archive that looks restorable.
+
+    `extras` are files for a person to read, by name. A restore ignores them.
     """
+    folders = [
+        (Path(folder), name)
+        for folder, name in ((models, MODELS_DIR), (thumbnails, THUMBNAILS_DIR))
+        if folder is not None
+    ]
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
@@ -159,8 +175,9 @@ def create_archive(
     staged_db = workdir / DATABASE_NAME
     try:
         database_bytes = _copy_database(Path(database), staged_db)
-        model_count, model_bytes = _tree_size(Path(models))
-        thumbnail_count, _ = _tree_size(Path(thumbnails))
+        sizes = {name: _tree_size(folder) for folder, name in folders}
+        model_count, model_bytes = sizes.get(MODELS_DIR, (0, 0))
+        thumbnail_count, _ = sizes.get(THUMBNAILS_DIR, (0, 0))
 
         manifest = BackupManifest(
             created_at=time.time(),
@@ -179,10 +196,14 @@ def create_archive(
             archive.add(workdir / MANIFEST_NAME, arcname=MANIFEST_NAME)
             if database_bytes:
                 archive.add(staged_db, arcname=DATABASE_NAME)
-            if Path(models).is_dir():
-                archive.add(Path(models), arcname=MODELS_DIR)
-            if Path(thumbnails).is_dir():
-                archive.add(Path(thumbnails), arcname=THUMBNAILS_DIR)
+            for folder, name in folders:
+                if folder.is_dir():
+                    archive.add(folder, arcname=name)
+            for name, content in (extras or {}).items():
+                member = tarfile.TarInfo(name)
+                member.size = len(content)
+                member.mtime = int(manifest.created_at)
+                archive.addfile(member, io.BytesIO(content))
         temporary.replace(destination)
 
         return manifest
@@ -246,6 +267,36 @@ def read_manifest(archive_path: Path) -> BackupManifest:
     return manifest
 
 
+def _check_database(path: Path) -> None:
+    """Refuse a damaged database before it replaces a working one."""
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection:
+            verdict = connection.execute("PRAGMA integrity_check").fetchone()[0]
+    except sqlite3.DatabaseError as error:
+        raise BackupError("قاعدة البيانات اللي في النسخة تالفة.") from error
+    if verdict != "ok":
+        raise BackupError("قاعدة البيانات اللي في النسخة تالفة.")
+
+
+def check_archive(archive_path: Path) -> BackupManifest:
+    """Open an archive the way a restore would. A copy nobody read is a hope."""
+    manifest = read_manifest(archive_path)
+    if manifest.database_bytes:
+        with tempfile.TemporaryDirectory(prefix="neptune-check-") as folder:
+            staged = Path(folder) / DATABASE_NAME
+            try:
+                with tarfile.open(archive_path, "r:gz") as archive:
+                    source = archive.extractfile(DATABASE_NAME)
+                    if source is None:
+                        raise KeyError(DATABASE_NAME)
+                    with staged.open("wb") as target:
+                        shutil.copyfileobj(source, target)
+            except (KeyError, EOFError, tarfile.TarError) as error:
+                raise BackupError("قاعدة البيانات اللي في النسخة تالفة.") from error
+            _check_database(staged)
+    return manifest
+
+
 def restore_archive(
     archive_path: Path,
     *,
@@ -253,6 +304,7 @@ def restore_archive(
     models: Path,
     thumbnails: Path,
     keep_existing: bool = True,
+    live: Optional["Database"] = None,
 ) -> RestoreReport:
     """Unpack an archive over the current library.
 
@@ -264,6 +316,10 @@ def restore_archive(
     Turning it off replaces the database, and the previous one is moved aside
     rather than deleted - the difference between a restore you can undo and one
     you cannot.
+
+    `live` is the service's open database. Swapping the file under it would
+    leave it writing to the old one, whose write-ahead log would then sit beside
+    the new file for SQLite to apply to it. So it is filled in place instead.
     """
     archive_path = Path(archive_path)
     manifest = read_manifest(archive_path)
@@ -306,18 +362,24 @@ def restore_archive(
                     "الملفات الناقصة بس هي اللي اترجّعت."
                 )
             else:
+                _check_database(staged_db)
                 database.parent.mkdir(parents=True, exist_ok=True)
                 if database.is_file():
-                    # Moved aside, not deleted: this is the difference between
-                    # a restore you can walk back from and one you cannot.
+                    # Kept, not deleted: this is the difference between a
+                    # restore you can walk back from and one you cannot.
                     aside = database.with_name(
                         f"{database.stem}.replaced-{int(time.time())}{database.suffix}"
                     )
-                    shutil.move(str(database), str(aside))
+                    _copy_database(database, aside)
                     report.notes_ar.append(
                         f"قاعدة البيانات القديمة اتنقلت لـ {aside.name} بدل ما تتمسح."
                     )
-                shutil.copy2(staged_db, database)
+                if live is not None:
+                    live.replace_contents(staged_db)
+                else:
+                    for leftover in ("", "-wal", "-shm"):
+                        database.with_name(database.name + leftover).unlink(missing_ok=True)
+                    shutil.copy2(staged_db, database)
                 report.database_restored = True
 
         if report.models_restored:
@@ -342,13 +404,13 @@ def restore_archive(
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-def list_archives(directory: Path) -> List[Dict[str, object]]:
+def list_archives(directory: Path, *, prefix: str = "") -> List[Dict[str, object]]:
     """Backups on disk, newest first."""
     directory = Path(directory)
     if not directory.is_dir():
         return []
     entries: List[Dict[str, object]] = []
-    for path in directory.glob("*.tar.gz"):
+    for path in directory.glob(f"{prefix}*.tar.gz"):
         if not path.is_file():
             continue
         stat = path.stat()
@@ -361,12 +423,12 @@ def list_archives(directory: Path) -> List[Dict[str, object]]:
     return entries
 
 
-def prune(directory: Path, *, keep: int = 5) -> int:
+def prune(directory: Path, *, keep: int = 5, prefix: str = "") -> int:
     """Delete all but the newest `keep` archives, and say how many went.
 
     A backup nobody prunes fills the card it exists to protect.
     """
-    archives = list_archives(directory)
+    archives = list_archives(directory, prefix=prefix)
     removed = 0
     for entry in archives[keep:]:
         try:

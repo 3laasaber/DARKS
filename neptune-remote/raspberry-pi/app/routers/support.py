@@ -304,6 +304,26 @@ async def create_backup(
     return backup.as_dict()
 
 
+@router.get("/backups/daily")
+async def daily_backup_status(state: AppState = Depends(get_state)) -> Dict[str, Any]:
+    """When the last automatic copy was made, and what is wrong if none was."""
+    return state.daily_backup.as_dict()
+
+
+@router.put("/backups/daily")
+async def set_daily_backup(
+    enabled: bool = Body(..., embed=True), state: AppState = Depends(get_state)
+) -> Dict[str, Any]:
+    state.daily_backup.set_enabled(enabled)
+    return state.daily_backup.as_dict()
+
+
+@router.post("/backups/daily/run")
+async def run_daily_backup(state: AppState = Depends(get_state)) -> Dict[str, Any]:
+    await state.run_daily_backup()
+    return state.daily_backup.as_dict()
+
+
 @router.get("/backups/{filename}/download")
 async def download_backup(filename: str, state: AppState = Depends(get_state)) -> FileResponse:
     path = state.backups.get(filename)

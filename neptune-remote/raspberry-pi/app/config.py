@@ -389,6 +389,9 @@ class StorageConfig(BaseModel):
         ]
     )
     max_backups: int = 10
+    # A folder on another disk, such as a USB stick, that gets a copy of the
+    # daily backup too. Empty means none.
+    backup_mirror: str = ""
 
 
 class LibraryConfig(BaseModel):
